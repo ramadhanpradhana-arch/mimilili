@@ -1,0 +1,12 @@
+{
+  "name": "Mimilili POS",
+  "short_name": "Mimilili",
+  "description": "Kasir, antrean, dan laporan penjualan Mimilili Food & Drinks",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8f4ef",
+  "theme_color": "#fb5c5c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

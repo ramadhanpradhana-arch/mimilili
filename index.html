@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#fb5c5c" />
+  <meta name="description" content="Aplikasi kasir dan nomor antrean Mimilili Food & Drinks" />
+  <title>Mimilili POS</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Mimilili Food & Drinks</p>
+        <h1 id="page-title">Kasir</h1>
+      </div>
+      <div class="today-chip" id="today-chip"></div>
+    </header>
+
+    <main>
+      <section id="cashier-view" class="view active" aria-labelledby="page-title">
+        <div class="category-tabs" id="category-tabs"></div>
+        <div class="menu-grid" id="menu-grid"></div>
+      </section>
+
+      <section id="orders-view" class="view" aria-labelledby="page-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Dapur & pengambilan</p>
+            <h2>Antrean hari ini</h2>
+          </div>
+          <button class="ghost-button" id="clear-completed-btn">Bersihkan selesai</button>
+        </div>
+        <div class="orders-board" id="orders-board"></div>
+      </section>
+
+      <section id="reports-view" class="view" aria-labelledby="page-title">
+        <div class="period-tabs" id="period-tabs">
+          <button data-period="day" class="active">Hari ini</button>
+          <button data-period="week">Minggu ini</button>
+          <button data-period="month">Bulan ini</button>
+        </div>
+
+        <div class="metric-grid">
+          <article class="metric-card primary">
+            <span>Omzet</span>
+            <strong id="metric-revenue">Rp0</strong>
+          </article>
+          <article class="metric-card">
+            <span>Pesanan</span>
+            <strong id="metric-orders">0</strong>
+          </article>
+          <article class="metric-card">
+            <span>Item terjual</span>
+            <strong id="metric-items">0</strong>
+          </article>
+          <article class="metric-card">
+            <span>Rata-rata order</span>
+            <strong id="metric-average">Rp0</strong>
+          </article>
+        </div>
+
+        <div class="report-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Produk</p>
+                <h3>Menu terlaris</h3>
+              </div>
+            </div>
+            <div id="best-sellers" class="best-sellers"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Riwayat</p>
+                <h3>Transaksi</h3>
+              </div>
+              <button class="ghost-button" id="export-btn">Export CSV</button>
+            </div>
+            <div id="transactions-list" class="transactions-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="settings-view" class="view" aria-labelledby="page-title">
+        <article class="panel settings-panel">
+          <p class="eyebrow">Pengaturan booth</p>
+          <h2>Menu & data</h2>
+          <p class="muted">Versi ini menyimpan data di browser perangkat yang dipakai.</p>
+          <div id="menu-settings" class="menu-settings"></div>
+          <div class="settings-actions">
+            <button id="reset-demo-btn" class="danger-button">Hapus seluruh transaksi</button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <aside class="cart-drawer" id="cart-drawer" aria-label="Keranjang pesanan">
+      <div class="cart-handle"></div>
+      <div class="cart-head">
+        <div>
+          <p class="eyebrow">Pesanan baru</p>
+          <h2>Keranjang</h2>
+        </div>
+        <button class="icon-button" id="close-cart-btn" aria-label="Tutup keranjang">×</button>
+      </div>
+      <div class="cart-items" id="cart-items"></div>
+      <div class="cart-empty" id="cart-empty">
+        <div class="empty-illustration">🍱</div>
+        <strong>Belum ada pesanan</strong>
+        <span>Pilih menu untuk mulai menghitung.</span>
+      </div>
+      <div class="payment-block">
+        <span class="payment-label">Metode pembayaran</span>
+        <div class="payment-options">
+          <button class="payment-option active" data-payment="Cash">Cash</button>
+          <button class="payment-option" data-payment="QRIS">QRIS</button>
+        </div>
+      </div>
+      <div class="cart-summary">
+        <div><span>Total item</span><strong id="cart-count">0</strong></div>
+        <div class="grand-total"><span>Total bayar</span><strong id="cart-total">Rp0</strong></div>
+      </div>
+      <button id="checkout-btn" class="checkout-button" disabled>Bayar & buat nomor antrean</button>
+    </aside>
+
+    <div class="scrim" id="scrim"></div>
+
+    <button class="floating-cart" id="floating-cart" aria-label="Buka keranjang">
+      <span>🧾</span>
+      <strong id="floating-cart-count">0</strong>
+    </button>
+
+    <nav class="bottom-nav" aria-label="Navigasi utama">
+      <button class="active" data-view="cashier-view" data-title="Kasir"><span>⌂</span>Kasir</button>
+      <button data-view="orders-view" data-title="Antrean"><span>▤</span>Antrean</button>
+      <button data-view="reports-view" data-title="Laporan"><span>◫</span>Laporan</button>
+      <button data-view="settings-view" data-title="Pengaturan"><span>⚙</span>Atur</button>
+    </nav>
+  </div>
+
+  <dialog id="success-dialog" class="success-dialog">
+    <div class="success-icon">✓</div>
+    <p class="eyebrow">Pembayaran berhasil</p>
+    <h2>Nomor antrean</h2>
+    <div id="success-queue" class="queue-number">A001</div>
+    <p id="success-total" class="success-total">Rp0 · Cash</p>
+    <div class="dialog-actions">
+      <button id="print-ticket-btn" class="secondary-button">Cetak tiket</button>
+      <button id="new-order-btn" class="checkout-button">Pesanan berikutnya</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
