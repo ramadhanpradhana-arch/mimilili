@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -22,6 +22,7 @@
 
     <main>
       <section id="cashier-view" class="view active" aria-labelledby="page-title">
+        <div id="connection-banner" class="connection-banner">Menghubungkan ke Google Sheet…</div>
         <div class="category-tabs" id="category-tabs"></div>
         <div class="menu-grid" id="menu-grid"></div>
       </section>
@@ -32,7 +33,7 @@
             <p class="eyebrow">Dapur & pengambilan</p>
             <h2>Antrean hari ini</h2>
           </div>
-          <button class="ghost-button" id="clear-completed-btn">Bersihkan selesai</button>
+          <button class="ghost-button" id="sync-orders-btn">Sinkronkan</button>
         </div>
         <div class="orders-board" id="orders-board"></div>
       </section>
@@ -45,41 +46,20 @@
         </div>
 
         <div class="metric-grid">
-          <article class="metric-card primary">
-            <span>Omzet</span>
-            <strong id="metric-revenue">Rp0</strong>
-          </article>
-          <article class="metric-card">
-            <span>Pesanan</span>
-            <strong id="metric-orders">0</strong>
-          </article>
-          <article class="metric-card">
-            <span>Item terjual</span>
-            <strong id="metric-items">0</strong>
-          </article>
-          <article class="metric-card">
-            <span>Rata-rata order</span>
-            <strong id="metric-average">Rp0</strong>
-          </article>
+          <article class="metric-card primary"><span>Omzet</span><strong id="metric-revenue">Rp0</strong></article>
+          <article class="metric-card"><span>Pesanan</span><strong id="metric-orders">0</strong></article>
+          <article class="metric-card"><span>Item terjual</span><strong id="metric-items">0</strong></article>
+          <article class="metric-card"><span>Rata-rata order</span><strong id="metric-average">Rp0</strong></article>
         </div>
 
         <div class="report-grid">
           <article class="panel">
-            <div class="panel-head">
-              <div>
-                <p class="eyebrow">Produk</p>
-                <h3>Menu terlaris</h3>
-              </div>
-            </div>
+            <div class="panel-head"><div><p class="eyebrow">Produk</p><h3>Menu terlaris</h3></div></div>
             <div id="best-sellers" class="best-sellers"></div>
           </article>
-
           <article class="panel">
             <div class="panel-head">
-              <div>
-                <p class="eyebrow">Riwayat</p>
-                <h3>Transaksi</h3>
-              </div>
+              <div><p class="eyebrow">Riwayat</p><h3>Transaksi</h3></div>
               <button class="ghost-button" id="export-btn">Export CSV</button>
             </div>
             <div id="transactions-list" class="transactions-list"></div>
@@ -89,13 +69,17 @@
 
       <section id="settings-view" class="view" aria-labelledby="page-title">
         <article class="panel settings-panel">
-          <p class="eyebrow">Pengaturan booth</p>
-          <h2>Menu & data</h2>
-          <p class="muted">Versi ini menyimpan data di browser perangkat yang dipakai.</p>
-          <div id="menu-settings" class="menu-settings"></div>
-          <div class="settings-actions">
-            <button id="reset-demo-btn" class="danger-button">Hapus seluruh transaksi</button>
+          <p class="eyebrow">Google Sheet</p>
+          <h2>Status sinkronisasi</h2>
+          <p class="muted">Menu, antrean, dan transaksi tersimpan di Google Sheet. Perangkat ini menyimpan cache sementara agar aplikasi tetap cepat.</p>
+          <div class="cloud-status-card">
+            <span id="cloud-status-dot" class="cloud-status-dot"></span>
+            <div><strong id="cloud-status-title">Memeriksa koneksi…</strong><small id="cloud-status-detail">Mohon tunggu</small></div>
           </div>
+          <div class="settings-actions">
+            <button id="sync-all-btn" class="secondary-button">Sinkronkan sekarang</button>
+          </div>
+          <div id="menu-settings" class="menu-settings"></div>
         </article>
       </section>
     </main>
@@ -103,17 +87,12 @@
     <aside class="cart-drawer" id="cart-drawer" aria-label="Keranjang pesanan">
       <div class="cart-handle"></div>
       <div class="cart-head">
-        <div>
-          <p class="eyebrow">Pesanan baru</p>
-          <h2>Keranjang</h2>
-        </div>
+        <div><p class="eyebrow">Pesanan baru</p><h2>Keranjang</h2></div>
         <button class="icon-button" id="close-cart-btn" aria-label="Tutup keranjang">×</button>
       </div>
       <div class="cart-items" id="cart-items"></div>
       <div class="cart-empty" id="cart-empty">
-        <div class="empty-illustration">🍱</div>
-        <strong>Belum ada pesanan</strong>
-        <span>Pilih menu untuk mulai menghitung.</span>
+        <div class="empty-illustration">🍱</div><strong>Belum ada pesanan</strong><span>Pilih menu untuk mulai menghitung.</span>
       </div>
       <div class="payment-block">
         <span class="payment-label">Metode pembayaran</span>
@@ -130,12 +109,7 @@
     </aside>
 
     <div class="scrim" id="scrim"></div>
-
-    <button class="floating-cart" id="floating-cart" aria-label="Buka keranjang">
-      <span>🧾</span>
-      <strong id="floating-cart-count">0</strong>
-    </button>
-
+    <button class="floating-cart" id="floating-cart" aria-label="Buka keranjang"><span>🧾</span><strong id="floating-cart-count">0</strong></button>
     <nav class="bottom-nav" aria-label="Navigasi utama">
       <button class="active" data-view="cashier-view" data-title="Kasir"><span>⌂</span>Kasir</button>
       <button data-view="orders-view" data-title="Antrean"><span>▤</span>Antrean</button>
@@ -146,8 +120,7 @@
 
   <dialog id="success-dialog" class="success-dialog">
     <div class="success-icon">✓</div>
-    <p class="eyebrow">Pembayaran berhasil</p>
-    <h2>Nomor antrean</h2>
+    <p class="eyebrow">Pembayaran berhasil</p><h2>Nomor antrean</h2>
     <div id="success-queue" class="queue-number">A001</div>
     <p id="success-total" class="success-total">Rp0 · Cash</p>
     <div class="dialog-actions">
@@ -155,8 +128,7 @@
       <button id="new-order-btn" class="checkout-button">Pesanan berikutnya</button>
     </div>
   </dialog>
-
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

@@ -1,0 +1,6 @@
+{
+  "name": "mimilili-pos",
+  "version": "3.0.0",
+  "private": true,
+  "scripts": { "check": "node --check app.js && node --check api/sheets.js" }
+}
