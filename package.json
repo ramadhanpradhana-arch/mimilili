@@ -2,5 +2,8 @@
   "name": "mimilili-pos",
   "version": "3.0.0",
   "private": true,
-  "scripts": { "check": "node --check app.js && node --check api/sheets.js" }
+  "scripts": {
+    "test": "node --test",
+    "check": "node --test && node --check pos-core.js && node --check app.js && node --check api/sheets.js"
+  }
 }
