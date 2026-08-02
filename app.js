@@ -9,14 +9,17 @@ let selectedPayment = 'Cash';
 let reportPeriod = 'day';
 let lastOrder = null;
 let debtNoteTouched = false;
+let checkoutInProgress = false;
 
 const {
   validateCheckout,
   buildOrderPayload,
+  checkoutDisabled,
   debtDetails,
   calculateReportMetrics,
   buildCsvRows,
-  escapeHtml
+  escapeHtml,
+  safeCsvCell
 } = window.MimililiCore;
 
 const $ = (id) => document.getElementById(id);
@@ -125,7 +128,6 @@ function renderCart() {
   const total = items.reduce((sum, item) => sum + item.subtotal, 0);
   const debtInput = $('debt-note');
   const isDebt = selectedPayment === 'Hutang';
-  const validation = validateCheckout(items, selectedPayment, debtInput.value);
   const debtInvalid = isDebt && !debtInput.value.trim();
   $('cart-items').innerHTML = items.map((item) => `<div class="cart-item"><div><div class="cart-item-name">${item.name}</div><div class="cart-item-price">${rupiah(item.price)} · ${rupiah(item.subtotal)}</div></div><div class="qty-controls"><button data-qty="${item.id}" data-delta="-1">−</button><strong>${item.qty}</strong><button data-qty="${item.id}" data-delta="1">+</button></div></div>`).join('');
   $('cart-items').style.display = items.length ? 'grid' : 'none';
@@ -138,7 +140,7 @@ function renderCart() {
   debtInput.setAttribute('aria-invalid', String(debtNoteTouched && debtInvalid));
   $('debt-note-error').hidden = !(debtNoteTouched && debtInvalid);
   $('debt-note-help').hidden = debtNoteTouched && debtInvalid;
-  $('checkout-btn').disabled = !validation.valid;
+  $('checkout-btn').disabled = checkoutDisabled(items, selectedPayment, debtInput.value, checkoutInProgress);
   document.querySelectorAll('[data-qty]').forEach((button) => { button.onclick = () => changeQty(button.dataset.qty, Number(button.dataset.delta)); });
 }
 
@@ -146,6 +148,7 @@ function openCart() { $('cart-drawer').classList.add('open'); $('scrim').classLi
 function closeCart() { $('cart-drawer').classList.remove('open'); $('scrim').classList.remove('show'); }
 
 async function checkout() {
+  if (checkoutInProgress) return;
   const items = cartDetails();
   const validation = validateCheckout(items, selectedPayment, $('debt-note').value);
   if (!validation.valid) {
@@ -159,6 +162,7 @@ async function checkout() {
   }
   const orderPayload = buildOrderPayload(items, selectedPayment, $('debt-note').value);
   const button = $('checkout-btn');
+  checkoutInProgress = true;
   button.disabled = true;
   button.classList.add('loading');
   button.textContent = 'Menyimpan ke Google Sheet…';
@@ -180,6 +184,7 @@ async function checkout() {
     showToast(error.message);
     setConnection('error', error.message);
   } finally {
+    checkoutInProgress = false;
     button.classList.remove('loading');
     button.textContent = 'Bayar & buat nomor antrean';
     renderCart();
@@ -258,7 +263,7 @@ function exportCsv() {
   const orders = ordersForPeriod(reportPeriod);
   if (!orders.length) return showToast('Belum ada transaksi untuk diexport.');
   const rows = buildCsvRows(orders, (createdAt) => new Date(createdAt).toLocaleString('id-ID'), statusLabel);
-  const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n');
+  const csv = rows.map((row) => row.map((value) => `"${safeCsvCell(value).replaceAll('"', '""')}"`).join(',')).join('\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
   link.download = `mimilili-${reportPeriod}-${dateKey()}.csv`; link.click(); URL.revokeObjectURL(link.href);

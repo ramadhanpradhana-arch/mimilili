@@ -42,6 +42,22 @@ function ensureDebtNoteColumn_(sheet) {
 
 Fungsi ini hanya mengisi J1 bila masih kosong. Bila J1 sudah berisi data lain, script berhenti dan tidak menimpanya.
 
+Tambahkan juga fungsi pengaman teks ini tepat setelahnya:
+
+```javascript
+function safeSheetText_(value) {
+  var text = String(value || '');
+
+  if (/^\s*[=+\-@]/.test(text)) {
+    return "'" + text;
+  }
+
+  return text;
+}
+```
+
+Google Sheets dapat menganggap teks yang dimulai dengan `=`, `+`, `-`, atau `@` sebagai formula. Awalan apostrof membuatnya tersimpan sebagai teks biasa dan tidak menjalankan formula; apostrof berfungsi sebagai penanda format dan tidak ditampilkan sebagai bagian catatan di sel.
+
 ## 2. Ganti validasi metode pembayaran di `createOrder_`
 
 Cari blok yang dimulai dengan `var allowedPayments` dan berakhir setelah deklarasi `note`. Ganti seluruh blok tersebut dengan:
@@ -75,6 +91,8 @@ if (payment === 'Hutang' && !debtNote) {
 if (payment !== 'Hutang') {
   debtNote = '';
 }
+
+var storedDebtNote = safeSheetText_(debtNote);
 ```
 
 Perubahan ini penting karena validasi browser saja tidak cukup. Apps Script juga harus menolak transaksi Hutang tanpa catatan.
@@ -128,7 +146,7 @@ orderSheet.appendRow([
   statusLabel,
   itemCount,
   note,
-  debtNote
+  storedDebtNote
 ]);
 ```
 
@@ -165,6 +183,8 @@ note: note,
 debtNote: debtNote,
 items: cleanItems
 ```
+
+Gunakan `debtNote` asli pada respons agar aplikasi langsung menampilkan catatan yang diketik kasir. Hanya nilai yang ditulis ke Sheet yang memakai `storedDebtNote`.
 
 ## 6. Baca catatan di `getOrders_`
 
@@ -216,6 +236,7 @@ Gunakan deployment aktif yang sama agar URL `/exec` tetap sama. Jika URL tetap s
    - metode bayar di kolom F adalah `Hutang`;
    - catatan di kolom J sesuai input;
    - total tetap tercatat sebagai omzet.
+   - catatan yang diawali karakter formula seperti `=TEST` tetap tampil sebagai teks dan tidak dijalankan sebagai formula.
 6. Buka antrean dan laporan untuk memastikan label `Belum lunas` serta catatan tampil.
 7. Export CSV dan periksa kolom `Status Hutang` dan `Catatan Hutang`.
 

@@ -34,6 +34,19 @@ test('non-Hutang payload clears any stale debt note', () => {
   });
 });
 
+test('QRIS remains valid without a debt note', () => {
+  assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 1 }], 'QRIS', ''), {
+    payment: 'QRIS',
+    debtNote: '',
+    items: [{ id: 'M01', qty: 1 }]
+  });
+});
+
+test('checkout stays disabled for the whole in-flight request', () => {
+  assert.equal(core.checkoutDisabled([{ id: 'M01', qty: 1 }], 'Hutang', 'Budi - 7A', true), true);
+  assert.equal(core.checkoutDisabled([{ id: 'M01', qty: 1 }], 'Hutang', 'Budi - 7A', false), false);
+});
+
 test('Hutang is labeled unpaid and exposes its note', () => {
   assert.deepEqual(core.debtDetails({ payment: 'Hutang', debtNote: 'Budi <7A>' }), {
     isDebt: true,
@@ -91,4 +104,11 @@ test('CSV rows include unpaid status and debt note only for Hutang', () => {
 
 test('debt notes are escaped before HTML rendering', () => {
   assert.equal(core.escapeHtml('Budi <7A> & "teman"'), 'Budi &lt;7A&gt; &amp; &quot;teman&quot;');
+});
+
+test('formula-leading CSV values are neutralized without changing normal notes', () => {
+  assert.equal(core.safeCsvCell('=HYPERLINK("https://example.com")'), '\'=HYPERLINK("https://example.com")');
+  assert.equal(core.safeCsvCell('  +SUM(1,2)'), '\'  +SUM(1,2)');
+  assert.equal(core.safeCsvCell('Budi - Kelas 7A'), 'Budi - Kelas 7A');
+  assert.equal(core.safeCsvCell(20000), '20000');
 });

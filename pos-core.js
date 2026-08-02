@@ -29,6 +29,10 @@
     };
   }
 
+  function checkoutDisabled(items, payment, debtNote, checkoutInProgress) {
+    return Boolean(checkoutInProgress) || !validateCheckout(items, payment, debtNote).valid;
+  }
+
   function debtDetails(order) {
     const isDebt = order && order.payment === 'Hutang';
     return {
@@ -91,12 +95,19 @@
       .replaceAll("'", '&#39;');
   }
 
+  function safeCsvCell(value) {
+    const text = String(value == null ? '' : value);
+    return /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  }
+
   return {
     validateCheckout,
     buildOrderPayload,
+    checkoutDisabled,
     debtDetails,
     calculateReportMetrics,
     buildCsvRows,
-    escapeHtml
+    escapeHtml,
+    safeCsvCell
   };
 });
