@@ -158,42 +158,33 @@ git commit -m "test: define Hutang payment rules"
 - Consumes all `MimililiCore` functions from Task 1.
 - Produces a checkout request whose body is `buildOrderPayload(cartDetails(), selectedPayment, debtNoteInput.value)`.
 
-- [ ] **Step 1: Add failing source-contract tests for the Hutang button, one debt-note input, report metric, and core integration**
-
-```javascript
-test('checkout markup exposes one Hutang note field and an outstanding metric', () => {
-  const html = readFileSync('index.html', 'utf8');
-  assert.match(html, /data-payment="Hutang"/);
-  assert.match(html, /id="debt-note"/);
-  assert.match(html, /id="metric-debt"/);
-});
-```
-
-- [ ] **Step 2: Run the focused test and verify it fails because the markup is absent**
-
-- [ ] **Step 3: Add the Hutang payment button, a hidden `Catatan Hutang` field, and a `Hutang belum lunas` metric card**
+- [ ] **Step 1: Add the Hutang payment button, a hidden `Catatan Hutang` field, and a `Hutang belum lunas` metric card**
 
 The field wrapper uses `id="debt-note-field"`, the input uses `id="debt-note"`, `maxlength="250"`, and copy such as `Contoh: Budi - Kelas 7A`.
 
-- [ ] **Step 4: Add focused CSS for the revealed field, inline error state, debt badge/note, and fifth responsive metric card**
+- [ ] **Step 2: Add focused CSS for the revealed field, inline error state, debt badge/note, and fifth responsive metric card**
 
-- [ ] **Step 5: Wire selection, input, and checkout validity in `app.js`**
+- [ ] **Step 3: Wire selection, input, and checkout validity in `app.js`**
 
 `renderCart()` calls `validateCheckout`. Selecting Hutang reveals the field and focuses it. Typing updates button validity. Switching away hides the field and clears any validation state. `checkout()` uses `buildOrderPayload`, and a successful checkout clears the input.
 
-- [ ] **Step 6: Render debt information safely in queue cards and transaction history**
+- [ ] **Step 4: Render debt information safely in queue cards and transaction history**
 
 Use `debtDetails(order)` for labels and `escapeHtml(details.note)` before inserting the note into `innerHTML`. Orders without `debtNote` remain compatible.
 
-- [ ] **Step 7: Use `calculateReportMetrics` and `buildCsvRows` for the report and export**
+- [ ] **Step 5: Use `calculateReportMetrics` and `buildCsvRows` for the report and export**
 
 Set `metric-debt` from `debtTotal`. Preserve all existing best-seller behavior. Convert the returned rows to CSV with the existing UTF-8 BOM download flow.
 
-- [ ] **Step 8: Bump static asset query versions and service-worker cache from v3 to v4**
+- [ ] **Step 6: Bump static asset query versions and service-worker cache from v3 to v4**
 
 This prevents installed iPads from mixing the old `app.js` with the new `pos-core.js` and markup.
 
-- [ ] **Step 9: Run `npm test`, `npm run check`, and `git diff --check`, then commit the task**
+- [ ] **Step 7: Run `npm test`, `npm run check`, and `git diff --check`, then verify the real checkout interaction in a browser**
+
+Verify that selecting Hutang reveals exactly one note field, an empty/whitespace note keeps checkout disabled, a valid note enables checkout, switching to Cash hides the field, and the report shows the unpaid Hutang metric.
+
+- [ ] **Step 8: Commit the task**
 
 ```text
 git commit -m "feat: add Hutang checkout and reporting"
