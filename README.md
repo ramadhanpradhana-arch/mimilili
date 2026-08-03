@@ -26,7 +26,7 @@ Versi produksi tersedia di [mimilili.vercel.app](https://mimilili.vercel.app). A
 
 - UI Riwayat, dialog alasan, proxy, dan aset PWA v5 sudah tersedia pada deployment Vercel dari commit `a78a368`.
 - Transaksi tidak dihapus. Status, alasan, detail opsional, dan waktu pembatalan tetap disimpan untuk audit.
-- Migrasi Apps Script dan penambahan kolom K–M pada Sheet masih harus diterapkan mengikuti panduan di bawah sebelum pembatalan berfungsi penuh.
+- Apps Script Version 6, Google Sheets API, serta kolom J–M sudah aktif sejak 3 Agustus 2026. Pengujian aman produksi memastikan endpoint mengenali `cancelOrder` dan mengembalikan seluruh metadata audit.
 
 ## Panduan backend
 
