@@ -5,6 +5,8 @@
   if (typeof module === 'object' && module.exports) module.exports = core;
   else root.MimililiCore = core;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function createCore() {
+  const CANCELLATION_REASONS = ['Salah input', 'Pesanan tidak jadi', 'Lainnya'];
+
   function normalizeDebtNote(payment, debtNote) {
     return payment === 'Hutang' ? String(debtNote || '').trim().slice(0, 250) : '';
   }
@@ -65,10 +67,12 @@
   function buildCsvRows(orders, formatDate, statusLabel) {
     const rows = [[
       'ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang',
-      'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total'
+      'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total',
+      'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'
     ]];
     (Array.isArray(orders) ? orders : []).forEach((order) => {
       const debt = debtDetails(order);
+      const cancellation = cancellationDetails(order);
       const items = Array.isArray(order.items) ? order.items : [];
       rows.push([
         order.id,
@@ -80,7 +84,10 @@
         statusLabel(order.status),
         items.map((item) => `${item.qty}x ${item.name}`).join(' | '),
         items.reduce((sum, item) => sum + Number(item.qty || 0), 0),
-        order.total
+        order.total,
+        cancellation.reason,
+        cancellation.detail,
+        cancellation.cancelledAt
       ]);
     });
     return rows;
@@ -100,6 +107,41 @@
     return /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
   }
 
+  function validateCancellation(reason, detail) {
+    const normalizedReason = String(reason || '').trim();
+    const normalizedDetail = String(detail || '').trim().slice(0, 250);
+    if (!CANCELLATION_REASONS.includes(normalizedReason)) {
+      return { valid: false, message: 'Pilih alasan pembatalan.' };
+    }
+    if (normalizedReason === 'Lainnya' && !normalizedDetail) {
+      return { valid: false, message: 'Detail alasan pembatalan wajib diisi.' };
+    }
+    return { valid: true, message: '' };
+  }
+
+  function buildCancellationPayload(id, reason, detail) {
+    const normalizedId = String(id || '').trim();
+    const normalizedReason = String(reason || '').trim();
+    const validation = validateCancellation(normalizedReason, detail);
+    if (!normalizedId) throw new Error('ID transaksi tidak valid.');
+    if (!validation.valid) throw new Error(validation.message);
+    return {
+      id: normalizedId,
+      cancelReason: normalizedReason,
+      cancelDetail: normalizedReason === 'Lainnya' ? String(detail || '').trim().slice(0, 250) : ''
+    };
+  }
+
+  function cancellationDetails(order) {
+    const isCancelled = Boolean(order && order.status === 'cancelled');
+    return {
+      isCancelled,
+      reason: isCancelled ? String(order.cancelReason || '') : '',
+      detail: isCancelled ? String(order.cancelDetail || '') : '',
+      cancelledAt: isCancelled ? String(order.cancelledAt || '') : ''
+    };
+  }
+
   return {
     validateCheckout,
     buildOrderPayload,
@@ -108,6 +150,9 @@
     calculateReportMetrics,
     buildCsvRows,
     escapeHtml,
-    safeCsvCell
+    safeCsvCell,
+    validateCancellation,
+    buildCancellationPayload,
+    cancellationDetails
   };
 });

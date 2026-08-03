@@ -96,9 +96,9 @@ test('CSV rows include unpaid status and debt note only for Hutang', () => {
   ], (value) => value, (value) => ({ waiting: 'Menunggu', done: 'Selesai' }[value]));
 
   assert.deepEqual(rows, [
-    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total'],
-    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000],
-    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000]
+    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total', 'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'],
+    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000, '', '', ''],
+    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000, '', '', '']
   ]);
 });
 
@@ -111,4 +111,71 @@ test('formula-leading CSV values are neutralized without changing normal notes',
   assert.equal(core.safeCsvCell('  +SUM(1,2)'), '\'  +SUM(1,2)');
   assert.equal(core.safeCsvCell('Budi - Kelas 7A'), 'Budi - Kelas 7A');
   assert.equal(core.safeCsvCell(20000), '20000');
+});
+
+test('predefined cancellation reasons are valid without detail', () => {
+  assert.deepEqual(core.validateCancellation('Salah input', ''), { valid: true, message: '' });
+  assert.deepEqual(core.validateCancellation('Pesanan tidak jadi', ''), { valid: true, message: '' });
+});
+
+test('Lainnya requires a non-whitespace cancellation detail', () => {
+  assert.deepEqual(core.validateCancellation('Lainnya', '   '), {
+    valid: false,
+    message: 'Detail alasan pembatalan wajib diisi.'
+  });
+});
+
+test('cancellation payload trims identifiers and free text', () => {
+  assert.deepEqual(core.buildCancellationPayload(' TRX-1 ', 'Lainnya', '  Pembeli mengganti pesanan  '), {
+    id: 'TRX-1',
+    cancelReason: 'Lainnya',
+    cancelDetail: 'Pembeli mengganti pesanan'
+  });
+});
+
+test('cancellation details are exposed only for cancelled orders', () => {
+  assert.deepEqual(core.cancellationDetails({
+    status: 'cancelled',
+    cancelReason: 'Salah input',
+    cancelDetail: '',
+    cancelledAt: '2026-08-03T10:02:00.000Z'
+  }), {
+    isCancelled: true,
+    reason: 'Salah input',
+    detail: '',
+    cancelledAt: '2026-08-03T10:02:00.000Z'
+  });
+  assert.deepEqual(core.cancellationDetails({
+    status: 'done',
+    cancelReason: 'stale',
+    cancelDetail: 'stale',
+    cancelledAt: 'stale'
+  }), {
+    isCancelled: false,
+    reason: '',
+    detail: '',
+    cancelledAt: ''
+  });
+});
+
+test('CSV includes cancellation metadata without dropping cancelled rows', () => {
+  const rows = core.buildCsvRows([{
+    id: 'TRX-9',
+    queue: 'A009',
+    createdAt: '2026-08-03T10:00:00.000Z',
+    payment: 'Cash',
+    status: 'cancelled',
+    total: 12000,
+    items: [{ name: 'Ramen', qty: 1 }],
+    cancelReason: 'Lainnya',
+    cancelDetail: 'Pesanan duplikat',
+    cancelledAt: '2026-08-03T10:02:00.000Z'
+  }], (value) => value, (value) => value);
+
+  assert.deepEqual(rows[0].slice(-3), [
+    'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'
+  ]);
+  assert.deepEqual(rows[1].slice(-3), [
+    'Lainnya', 'Pesanan duplikat', '2026-08-03T10:02:00.000Z'
+  ]);
 });
