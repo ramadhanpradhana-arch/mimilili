@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -50,6 +50,7 @@
           <article class="metric-card"><span>Pesanan</span><strong id="metric-orders">0</strong></article>
           <article class="metric-card"><span>Item terjual</span><strong id="metric-items">0</strong></article>
           <article class="metric-card"><span>Rata-rata order</span><strong id="metric-average">Rp0</strong></article>
+          <article class="metric-card debt"><span>Hutang belum lunas</span><strong id="metric-debt">Rp0</strong></article>
         </div>
 
         <div class="report-grid">
@@ -100,6 +101,13 @@
           <button class="payment-option active" data-payment="Cash">Cash</button>
           <button class="payment-option" data-payment="QRIS">QRIS</button>
           <button class="payment-option" data-payment="Pintro">Pintro</button>
+          <button class="payment-option" data-payment="Hutang">Hutang</button>
+        </div>
+        <div class="debt-note-field" id="debt-note-field" hidden>
+          <label for="debt-note">Catatan Hutang <span>Wajib</span></label>
+          <input id="debt-note" type="text" maxlength="250" autocomplete="off" placeholder="Contoh: Budi - Kelas 7A" aria-describedby="debt-note-help debt-note-error" />
+          <small id="debt-note-help">Tuliskan nama, kelas, atau keterangan yang mudah dikenali.</small>
+          <small id="debt-note-error" class="field-error" hidden>Catatan hutang wajib diisi.</small>
         </div>
       </div>
       <div class="cart-summary">
@@ -121,7 +129,7 @@
 
   <dialog id="success-dialog" class="success-dialog">
     <div class="success-icon">✓</div>
-    <p class="eyebrow">Pembayaran berhasil</p><h2>Nomor antrean</h2>
+    <p class="eyebrow">Pesanan berhasil</p><h2>Nomor antrean</h2>
     <div id="success-queue" class="queue-number">A001</div>
     <p id="success-total" class="success-total">Rp0 · Cash</p>
     <div class="dialog-actions">
@@ -130,6 +138,7 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=3"></script>
+  <script src="pos-core.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

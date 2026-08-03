@@ -8,6 +8,19 @@ let selectedCategory = 'Semua';
 let selectedPayment = 'Cash';
 let reportPeriod = 'day';
 let lastOrder = null;
+let debtNoteTouched = false;
+let checkoutInProgress = false;
+
+const {
+  validateCheckout,
+  buildOrderPayload,
+  checkoutDisabled,
+  debtDetails,
+  calculateReportMetrics,
+  buildCsvRows,
+  escapeHtml,
+  safeCsvCell
+} = window.MimililiCore;
 
 const $ = (id) => document.getElementById(id);
 const rupiah = (value) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value) || 0);
@@ -113,13 +126,21 @@ function renderCart() {
   const items = cartDetails();
   const count = items.reduce((sum, item) => sum + item.qty, 0);
   const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const debtInput = $('debt-note');
+  const isDebt = selectedPayment === 'Hutang';
+  const debtInvalid = isDebt && !debtInput.value.trim();
   $('cart-items').innerHTML = items.map((item) => `<div class="cart-item"><div><div class="cart-item-name">${item.name}</div><div class="cart-item-price">${rupiah(item.price)} · ${rupiah(item.subtotal)}</div></div><div class="qty-controls"><button data-qty="${item.id}" data-delta="-1">−</button><strong>${item.qty}</strong><button data-qty="${item.id}" data-delta="1">+</button></div></div>`).join('');
   $('cart-items').style.display = items.length ? 'grid' : 'none';
   $('cart-empty').style.display = items.length ? 'none' : 'grid';
   $('cart-count').textContent = count;
   $('floating-cart-count').textContent = count;
   $('cart-total').textContent = rupiah(total);
-  $('checkout-btn').disabled = !items.length;
+  $('debt-note-field').hidden = !isDebt;
+  debtInput.required = isDebt;
+  debtInput.setAttribute('aria-invalid', String(debtNoteTouched && debtInvalid));
+  $('debt-note-error').hidden = !(debtNoteTouched && debtInvalid);
+  $('debt-note-help').hidden = debtNoteTouched && debtInvalid;
+  $('checkout-btn').disabled = checkoutDisabled(items, selectedPayment, debtInput.value, checkoutInProgress);
   document.querySelectorAll('[data-qty]').forEach((button) => { button.onclick = () => changeQty(button.dataset.qty, Number(button.dataset.delta)); });
 }
 
@@ -127,31 +148,46 @@ function openCart() { $('cart-drawer').classList.add('open'); $('scrim').classLi
 function closeCart() { $('cart-drawer').classList.remove('open'); $('scrim').classList.remove('show'); }
 
 async function checkout() {
+  if (checkoutInProgress) return;
   const items = cartDetails();
-  if (!items.length) return;
+  const validation = validateCheckout(items, selectedPayment, $('debt-note').value);
+  if (!validation.valid) {
+    if (selectedPayment === 'Hutang') {
+      debtNoteTouched = true;
+      renderCart();
+      $('debt-note').focus();
+    }
+    showToast(validation.message);
+    return;
+  }
+  const orderPayload = buildOrderPayload(items, selectedPayment, $('debt-note').value);
   const button = $('checkout-btn');
+  checkoutInProgress = true;
   button.disabled = true;
   button.classList.add('loading');
   button.textContent = 'Menyimpan ke Google Sheet…';
   try {
-    const result = await api('createOrder', { method: 'POST', body: { payment: selectedPayment, items: items.map((item) => ({ id: item.id, qty: item.qty })) } });
+    const result = await api('createOrder', { method: 'POST', body: orderPayload });
     const order = result.order;
     state.orders = [order, ...state.orders.filter((item) => item.id !== order.id)];
     saveCache();
     lastOrder = order;
     cart = {};
+    $('debt-note').value = '';
+    debtNoteTouched = false;
     renderMenu(); renderCart(); renderOrders(); renderReports(); closeCart();
     $('success-queue').textContent = order.queue;
-    $('success-total').textContent = `${rupiah(order.total)} · ${order.payment}`;
+    $('success-total').textContent = `${rupiah(order.total)} · ${debtDetails(order).paymentLabel}`;
     $('success-dialog').showModal();
     setConnection('connected', 'Transaksi terakhir berhasil disimpan');
   } catch (error) {
     showToast(error.message);
     setConnection('error', error.message);
   } finally {
+    checkoutInProgress = false;
     button.classList.remove('loading');
     button.textContent = 'Bayar & buat nomor antrean';
-    button.disabled = !cartDetails().length;
+    renderCart();
   }
 }
 
@@ -170,10 +206,14 @@ async function updateStatus(id, status) {
 
 function renderOrders() {
   const orders = state.orders.filter((order) => order.dateKey === dateKey());
-  $('orders-board').innerHTML = orders.length ? orders.map((order) => `<article class="order-card ${order.status === 'done' ? 'completed' : ''}">
-    <div class="order-queue">${order.queue}</div><div><div class="order-meta"><span>${new Date(order.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${order.payment}</span><span class="status-pill ${order.status}">${statusLabel(order.status)}</span></div>
-    <strong>${rupiah(order.total)}</strong><div class="order-items">${order.items.map((item) => `<span>${item.qty}× ${item.name}</span>`).join('')}</div>
-    <div class="order-actions">${order.status === 'waiting' ? `<button class="status-button" data-status-id="${order.id}" data-next-status="processing">Mulai diproses</button>` : ''}${order.status === 'processing' ? `<button class="status-button complete" data-status-id="${order.id}" data-next-status="done">Tandai selesai</button>` : ''}</div></div></article>`).join('') : '<div class="empty-state"><div class="empty-illustration">🛎️</div><strong>Belum ada antrean hari ini</strong><p>Pesanan yang dibayar akan muncul di sini.</p></div>';
+  $('orders-board').innerHTML = orders.length ? orders.map((order) => {
+    const debt = debtDetails(order);
+    const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
+    return `<article class="order-card ${order.status === 'done' ? 'completed' : ''}">
+      <div class="order-queue">${order.queue}</div><div><div class="order-meta"><span>${new Date(order.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${debt.paymentLabel}</span><span class="status-pill ${order.status}">${statusLabel(order.status)}</span></div>
+      <strong>${rupiah(order.total)}</strong>${debtMarkup}<div class="order-items">${order.items.map((item) => `<span>${item.qty}× ${item.name}</span>`).join('')}</div>
+      <div class="order-actions">${order.status === 'waiting' ? `<button class="status-button" data-status-id="${order.id}" data-next-status="processing">Mulai diproses</button>` : ''}${order.status === 'processing' ? `<button class="status-button complete" data-status-id="${order.id}" data-next-status="done">Tandai selesai</button>` : ''}</div></div></article>`;
+  }).join('') : '<div class="empty-state"><div class="empty-illustration">🛎️</div><strong>Belum ada antrean hari ini</strong><p>Pesanan yang dibayar akan muncul di sini.</p></div>';
   document.querySelectorAll('[data-status-id]').forEach((button) => { button.onclick = () => updateStatus(button.dataset.statusId, button.dataset.nextStatus); });
 }
 
@@ -194,12 +234,12 @@ function ordersForPeriod(period) {
 
 function renderReports() {
   const orders = ordersForPeriod(reportPeriod);
-  const revenue = orders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-  const itemCount = orders.reduce((sum, order) => sum + order.items.reduce((inner, item) => inner + Number(item.qty || 0), 0), 0);
-  $('metric-revenue').textContent = rupiah(revenue);
-  $('metric-orders').textContent = orders.length;
-  $('metric-items').textContent = itemCount;
-  $('metric-average').textContent = rupiah(orders.length ? revenue / orders.length : 0);
+  const metrics = calculateReportMetrics(orders);
+  $('metric-revenue').textContent = rupiah(metrics.revenue);
+  $('metric-orders').textContent = metrics.orderCount;
+  $('metric-items').textContent = metrics.itemCount;
+  $('metric-average').textContent = rupiah(metrics.average);
+  $('metric-debt').textContent = rupiah(metrics.debtTotal);
   const map = {};
   orders.forEach((order) => order.items.forEach((item) => {
     if (!map[item.id]) map[item.id] = { name: item.name, qty: 0, revenue: 0 };
@@ -208,7 +248,11 @@ function renderReports() {
   const products = Object.values(map).sort((a, b) => b.qty - a.qty);
   const max = products[0]?.qty || 1;
   $('best-sellers').innerHTML = products.length ? products.slice(0, 8).map((product) => `<div class="best-row"><div><strong>${product.name}</strong><span>${product.qty} item · ${rupiah(product.revenue)}</span></div><strong>${product.qty}</strong><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, product.qty / max * 100)}%"></div></div></div>`).join('') : '<div class="empty-state">Belum ada data penjualan pada periode ini.</div>';
-  $('transactions-list').innerHTML = orders.length ? orders.map((order) => `<div class="transaction-row"><div><strong>${order.queue} · ${order.payment}</strong><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${item.qty}× ${item.name}`).join(', ')}</div></div>`).join('') : '<div class="empty-state">Belum ada transaksi pada periode ini.</div>';
+  $('transactions-list').innerHTML = orders.length ? orders.map((order) => {
+    const debt = debtDetails(order);
+    const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
+    return `<div class="transaction-row"><div><strong>${order.queue} · ${debt.paymentLabel}</strong><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${item.qty}× ${item.name}`).join(', ')}</div>${debtMarkup}</div>`;
+  }).join('') : '<div class="empty-state">Belum ada transaksi pada periode ini.</div>';
 }
 
 function renderSettings() {
@@ -218,9 +262,8 @@ function renderSettings() {
 function exportCsv() {
   const orders = ordersForPeriod(reportPeriod);
   if (!orders.length) return showToast('Belum ada transaksi untuk diexport.');
-  const rows = [['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status', 'Menu', 'Jumlah Item', 'Total']];
-  orders.forEach((order) => rows.push([order.id, order.queue, new Date(order.createdAt).toLocaleString('id-ID'), order.payment, statusLabel(order.status), order.items.map((item) => `${item.qty}x ${item.name}`).join(' | '), order.items.reduce((sum, item) => sum + item.qty, 0), order.total]));
-  const csv = rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n');
+  const rows = buildCsvRows(orders, (createdAt) => new Date(createdAt).toLocaleString('id-ID'), statusLabel);
+  const csv = rows.map((row) => row.map((value) => `"${safeCsvCell(value).replaceAll('"', '""')}"`).join(',')).join('\n');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }));
   link.download = `mimilili-${reportPeriod}-${dateKey()}.csv`; link.click(); URL.revokeObjectURL(link.href);
@@ -264,7 +307,15 @@ function init() {
   $('floating-cart').onclick = openCart; $('close-cart-btn').onclick = closeCart; $('scrim').onclick = closeCart; $('checkout-btn').onclick = checkout;
   $('new-order-btn').onclick = () => $('success-dialog').close(); $('print-ticket-btn').onclick = () => window.print(); $('export-btn').onclick = exportCsv;
   $('sync-orders-btn').onclick = () => syncAll(); $('sync-all-btn').onclick = () => syncAll();
-  document.querySelectorAll('.payment-option').forEach((button) => { button.onclick = () => { selectedPayment = button.dataset.payment; document.querySelectorAll('.payment-option').forEach((item) => item.classList.toggle('active', item === button)); }; });
+  document.querySelectorAll('.payment-option').forEach((button) => { button.onclick = () => {
+    selectedPayment = button.dataset.payment;
+    debtNoteTouched = false;
+    document.querySelectorAll('.payment-option').forEach((item) => item.classList.toggle('active', item === button));
+    renderCart();
+    if (selectedPayment === 'Hutang') $('debt-note').focus();
+  }; });
+  $('debt-note').oninput = () => { debtNoteTouched = true; renderCart(); };
+  $('debt-note').onblur = () => { debtNoteTouched = true; renderCart(); };
   document.querySelectorAll('#period-tabs button').forEach((button) => { button.onclick = () => { reportPeriod = button.dataset.period; document.querySelectorAll('#period-tabs button').forEach((item) => item.classList.toggle('active', item === button)); renderReports(); }; });
   syncAll(false);
 }

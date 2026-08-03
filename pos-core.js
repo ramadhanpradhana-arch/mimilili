@@ -1,0 +1,113 @@
+'use strict';
+
+(function attachCore(root, factory) {
+  const core = factory();
+  if (typeof module === 'object' && module.exports) module.exports = core;
+  else root.MimililiCore = core;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function createCore() {
+  function normalizeDebtNote(payment, debtNote) {
+    return payment === 'Hutang' ? String(debtNote || '').trim().slice(0, 250) : '';
+  }
+
+  function validateCheckout(items, payment, debtNote) {
+    if (!Array.isArray(items) || !items.length) {
+      return { valid: false, message: 'Pesanan masih kosong.' };
+    }
+    if (payment === 'Hutang' && !normalizeDebtNote(payment, debtNote)) {
+      return { valid: false, message: 'Catatan hutang wajib diisi.' };
+    }
+    return { valid: true, message: '' };
+  }
+
+  function buildOrderPayload(items, payment, debtNote) {
+    const validation = validateCheckout(items, payment, debtNote);
+    if (!validation.valid) throw new Error(validation.message);
+    return {
+      payment,
+      debtNote: normalizeDebtNote(payment, debtNote),
+      items: items.map((item) => ({ id: item.id, qty: item.qty }))
+    };
+  }
+
+  function checkoutDisabled(items, payment, debtNote, checkoutInProgress) {
+    return Boolean(checkoutInProgress) || !validateCheckout(items, payment, debtNote).valid;
+  }
+
+  function debtDetails(order) {
+    const isDebt = order && order.payment === 'Hutang';
+    return {
+      isDebt,
+      paymentLabel: isDebt ? 'Hutang · Belum lunas' : String((order && order.payment) || ''),
+      statusLabel: isDebt ? 'Belum lunas' : '',
+      note: isDebt ? String(order.debtNote || '') : ''
+    };
+  }
+
+  function calculateReportMetrics(orders) {
+    const activeOrders = (Array.isArray(orders) ? orders : []).filter((order) => order.status !== 'cancelled');
+    const revenue = activeOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const itemCount = activeOrders.reduce((sum, order) => {
+      const items = Array.isArray(order.items) ? order.items : [];
+      return sum + items.reduce((inner, item) => inner + Number(item.qty || 0), 0);
+    }, 0);
+    const debtTotal = activeOrders
+      .filter((order) => order.payment === 'Hutang')
+      .reduce((sum, order) => sum + Number(order.total || 0), 0);
+    return {
+      revenue,
+      orderCount: activeOrders.length,
+      itemCount,
+      average: activeOrders.length ? revenue / activeOrders.length : 0,
+      debtTotal
+    };
+  }
+
+  function buildCsvRows(orders, formatDate, statusLabel) {
+    const rows = [[
+      'ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang',
+      'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total'
+    ]];
+    (Array.isArray(orders) ? orders : []).forEach((order) => {
+      const debt = debtDetails(order);
+      const items = Array.isArray(order.items) ? order.items : [];
+      rows.push([
+        order.id,
+        order.queue,
+        formatDate(order.createdAt),
+        order.payment,
+        debt.statusLabel,
+        debt.note,
+        statusLabel(order.status),
+        items.map((item) => `${item.qty}x ${item.name}`).join(' | '),
+        items.reduce((sum, item) => sum + Number(item.qty || 0), 0),
+        order.total
+      ]);
+    });
+    return rows;
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  function safeCsvCell(value) {
+    const text = String(value == null ? '' : value);
+    return /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  }
+
+  return {
+    validateCheckout,
+    buildOrderPayload,
+    checkoutDisabled,
+    debtDetails,
+    calculateReportMetrics,
+    buildCsvRows,
+    escapeHtml,
+    safeCsvCell
+  };
+});

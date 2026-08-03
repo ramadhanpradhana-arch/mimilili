@@ -1,0 +1,114 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const core = require('../pos-core');
+
+test('Hutang rejects a whitespace-only debt note', () => {
+  assert.deepEqual(core.validateCheckout([{ id: 'M01', qty: 1 }], 'Hutang', '   '), {
+    valid: false,
+    message: 'Catatan hutang wajib diisi.'
+  });
+});
+
+test('a non-empty cart with Cash is valid without a debt note', () => {
+  assert.deepEqual(core.validateCheckout([{ id: 'M01', qty: 1 }], 'Cash', ''), {
+    valid: true,
+    message: ''
+  });
+});
+
+test('Hutang payload contains a trimmed debt note', () => {
+  assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 2 }], 'Hutang', '  Budi - 7A  '), {
+    payment: 'Hutang',
+    debtNote: 'Budi - 7A',
+    items: [{ id: 'M01', qty: 2 }]
+  });
+});
+
+test('non-Hutang payload clears any stale debt note', () => {
+  assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 1 }], 'Pintro', 'Budi - 7A'), {
+    payment: 'Pintro',
+    debtNote: '',
+    items: [{ id: 'M01', qty: 1 }]
+  });
+});
+
+test('QRIS remains valid without a debt note', () => {
+  assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 1 }], 'QRIS', ''), {
+    payment: 'QRIS',
+    debtNote: '',
+    items: [{ id: 'M01', qty: 1 }]
+  });
+});
+
+test('checkout stays disabled for the whole in-flight request', () => {
+  assert.equal(core.checkoutDisabled([{ id: 'M01', qty: 1 }], 'Hutang', 'Budi - 7A', true), true);
+  assert.equal(core.checkoutDisabled([{ id: 'M01', qty: 1 }], 'Hutang', 'Budi - 7A', false), false);
+});
+
+test('Hutang is labeled unpaid and exposes its note', () => {
+  assert.deepEqual(core.debtDetails({ payment: 'Hutang', debtNote: 'Budi <7A>' }), {
+    isDebt: true,
+    paymentLabel: 'Hutang · Belum lunas',
+    statusLabel: 'Belum lunas',
+    note: 'Budi <7A>'
+  });
+});
+
+test('Cash has no debt label or note', () => {
+  assert.deepEqual(core.debtDetails({ payment: 'Cash', debtNote: 'stale data' }), {
+    isDebt: false,
+    paymentLabel: 'Cash',
+    statusLabel: '',
+    note: ''
+  });
+});
+
+test('report metrics include Hutang in revenue and outstanding debt', () => {
+  const orders = [
+    { payment: 'Hutang', total: 20000, status: 'waiting', items: [{ qty: 2 }] },
+    { payment: 'Cash', total: 10000, status: 'done', items: [{ qty: 1 }] },
+    { payment: 'Hutang', total: 5000, status: 'cancelled', items: [{ qty: 1 }] }
+  ];
+
+  assert.deepEqual(core.calculateReportMetrics(orders), {
+    revenue: 30000,
+    orderCount: 2,
+    itemCount: 3,
+    average: 15000,
+    debtTotal: 20000
+  });
+});
+
+test('CSV rows include unpaid status and debt note only for Hutang', () => {
+  const rows = core.buildCsvRows([
+    {
+      id: 'TRX-1', queue: 'A001', createdAt: '2026-08-02T10:00:00.000Z', payment: 'Hutang',
+      debtNote: 'Budi - 7A', status: 'waiting', total: 20000,
+      items: [{ name: 'Peach Tea', qty: 2 }]
+    },
+    {
+      id: 'TRX-2', queue: 'A002', createdAt: '2026-08-02T10:05:00.000Z', payment: 'Pintro',
+      debtNote: 'stale', status: 'done', total: 15000,
+      items: [{ name: 'Ramen', qty: 1 }]
+    }
+  ], (value) => value, (value) => ({ waiting: 'Menunggu', done: 'Selesai' }[value]));
+
+  assert.deepEqual(rows, [
+    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total'],
+    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000],
+    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000]
+  ]);
+});
+
+test('debt notes are escaped before HTML rendering', () => {
+  assert.equal(core.escapeHtml('Budi <7A> & "teman"'), 'Budi &lt;7A&gt; &amp; &quot;teman&quot;');
+});
+
+test('formula-leading CSV values are neutralized without changing normal notes', () => {
+  assert.equal(core.safeCsvCell('=HYPERLINK("https://example.com")'), '\'=HYPERLINK("https://example.com")');
+  assert.equal(core.safeCsvCell('  +SUM(1,2)'), '\'  +SUM(1,2)');
+  assert.equal(core.safeCsvCell('Budi - Kelas 7A'), 'Budi - Kelas 7A');
+  assert.equal(core.safeCsvCell(20000), '20000');
+});
