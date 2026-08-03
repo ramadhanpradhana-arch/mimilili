@@ -1,5 +1,5 @@
 const ALLOWED_GET = new Set(['health', 'menu', 'orders']);
-const ALLOWED_POST = new Set(['createOrder', 'updateStatus']);
+const ALLOWED_POST = new Set(['createOrder', 'updateStatus', 'cancelOrder']);
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
