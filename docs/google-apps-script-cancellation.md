@@ -315,6 +315,22 @@ if (allowedStatuses.indexOf(payload.status) === -1) {
 
 Jangan menerima `cancelled` melalui `updateStatus_`.
 
+Setelah `updateStatus_` menemukan baris transaksi dan sebelum menulis status baru, tambahkan penjagaan berikut:
+
+```javascript
+var currentStatus = String(
+  orderSheet.getRange(orderRow, 7).getValue() || ''
+);
+
+if (currentStatus === 'Dibatalkan') {
+  throw new Error(
+    'Transaksi yang dibatalkan tidak dapat diaktifkan kembali.'
+  );
+}
+```
+
+Jalankan pembacaan dan penulisan `updateStatus_` di dalam `LockService` yang sama seperti pembatalan. Ini mencegah perubahan status antrean yang datang hampir bersamaan mengaktifkan kembali transaksi setelah `cancelOrder_` selesai.
+
 ## 7. Perbarui `testSetup`
 
 Setelah memastikan `ordersSheet` tersedia, panggil:
