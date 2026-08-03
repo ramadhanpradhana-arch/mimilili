@@ -8,6 +8,8 @@
 
 **Tech Stack:** JavaScript ES2021, DOM browser tanpa framework, Node.js built-in test runner, HTML5, CSS.
 
+**Status:** Selesai dan aktif di production pada commit `9120589`. Verifikasi akhir mencakup 23 pengujian otomatis serta pemeriksaan browser production dengan 5 dari 11 menu pada kondisi ringkas dan seluruh 11 menu setelah ekspansi.
+
 ## Global Constraints
 
 - Hanya menu dengan jumlah terjual lebih dari 0 pada periode terpilih yang masuk daftar.
@@ -237,4 +239,3 @@ Expected: Semua test PASS; semua pemeriksaan sintaks selesai tanpa error atau wa
 Run: `git status --short` dan `git diff HEAD~2 -- test/pos-core.test.js pos-core.js app.js index.html styles.css`
 
 Expected: Hanya file fitur yang direncanakan berubah; tidak ada file sementara atau perubahan yang tidak berkaitan.
-

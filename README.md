@@ -8,6 +8,7 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 - Nomor antrean otomatis harian (A001, A002, dst.)
 - Status pesanan: Menunggu, Diproses, Selesai, Dibatalkan
 - Laporan omzet dan item terjual harian, mingguan, bulanan
+- Menu terlaris: 5 item awal dengan tombol **Lihat semua** untuk seluruh menu yang terjual
 - Riwayat transaksi dan export CSV
 - Pembatalan transaksi dari Riwayat tanpa menghapus data Google Sheets
 - Pembayaran Cash, QRIS, Pintro, dan Hutang
@@ -27,6 +28,14 @@ Versi produksi tersedia di [mimilili.vercel.app](https://mimilili.vercel.app). A
 - UI Riwayat, dialog alasan, proxy, dan aset PWA v5 sudah tersedia pada deployment Vercel dari commit `a78a368`.
 - Transaksi tidak dihapus. Status, alasan, detail opsional, dan waktu pembatalan tetap disimpan untuk audit.
 - Apps Script Version 6, Google Sheets API, serta kolom J–M sudah aktif sejak 3 Agustus 2026. Pengujian aman produksi memastikan endpoint mengenali `cancelOrder` dan mengembalikan seluruh metadata audit.
+
+## Status menu terlaris
+
+- Fitur aktif di production sejak commit `9120589` dengan `app.js?v=6` dan `pos-core.js?v=6`.
+- Daftar hanya menghitung menu dengan penjualan di atas nol dan mengecualikan transaksi batal.
+- Lima menu ditampilkan secara default; **Lihat semua (N menu)** membuka seluruh daftar dan berubah menjadi **Tampilkan lebih sedikit**.
+- Mengganti periode laporan mengembalikan daftar ke kondisi ringkas.
+- Verifikasi production berhasil menampilkan 5 dari 11 menu, lalu seluruh 11 menu setelah tombol diklik, tanpa error console.
 
 ## Panduan backend
 
