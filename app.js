@@ -10,6 +10,8 @@ let reportPeriod = 'day';
 let lastOrder = null;
 let debtNoteTouched = false;
 let checkoutInProgress = false;
+let cancellationOrderId = '';
+let cancellationInProgress = false;
 
 const {
   validateCheckout,
@@ -19,7 +21,10 @@ const {
   calculateReportMetrics,
   buildCsvRows,
   escapeHtml,
-  safeCsvCell
+  safeCsvCell,
+  validateCancellation,
+  buildCancellationPayload,
+  cancellationDetails
 } = window.MimililiCore;
 
 const $ = (id) => document.getElementById(id);
@@ -204,8 +209,91 @@ async function updateStatus(id, status) {
   } catch (error) { showToast(error.message); }
 }
 
+function selectedCancellationReason() {
+  return document.querySelector('input[name="cancel-reason"]:checked')?.value || '';
+}
+
+function setCancellationError(message = '') {
+  const error = $('cancel-error');
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function renderCancellationForm() {
+  const reason = selectedCancellationReason();
+  const isOther = reason === 'Lainnya';
+  const detailField = $('cancel-detail-field');
+  const detailInput = $('cancel-detail');
+  detailField.hidden = !isOther;
+  detailInput.disabled = !isOther;
+  const validation = validateCancellation(reason, detailInput.value);
+  $('cancel-submit-btn').disabled = cancellationInProgress || !validation.valid;
+}
+
+function openCancelDialog(id) {
+  const order = state.orders.find((item) => item.id === id);
+  if (!order || order.status === 'cancelled') return;
+  cancellationOrderId = order.id;
+  document.querySelectorAll('input[name="cancel-reason"]').forEach((input) => { input.checked = false; });
+  $('cancel-detail').value = '';
+  setCancellationError();
+  const itemCount = order.items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+  $('cancel-order-summary').textContent = `${order.queue} · ${itemCount} item · ${rupiah(order.total)}`;
+  renderCancellationForm();
+  $('cancel-dialog').showModal();
+}
+
+function closeCancelDialog() {
+  if (cancellationInProgress) return;
+  cancellationOrderId = '';
+  setCancellationError();
+  $('cancel-dialog').close();
+}
+
+async function submitCancellation() {
+  if (cancellationInProgress) return;
+  let body;
+  try {
+    body = buildCancellationPayload(
+      cancellationOrderId,
+      selectedCancellationReason(),
+      $('cancel-detail').value
+    );
+  } catch (error) {
+    setCancellationError(error.message);
+    renderCancellationForm();
+    return;
+  }
+
+  cancellationInProgress = true;
+  const submitButton = $('cancel-submit-btn');
+  submitButton.textContent = 'Membatalkan…';
+  setCancellationError();
+  renderCancellationForm();
+  try {
+    const result = await api('cancelOrder', { method: 'POST', body });
+    if (!result.order || result.order.id !== cancellationOrderId || result.order.status !== 'cancelled') {
+      throw new Error('Respons pembatalan dari server tidak valid.');
+    }
+    const orderIndex = state.orders.findIndex((item) => item.id === cancellationOrderId);
+    if (orderIndex >= 0) state.orders[orderIndex] = result.order;
+    saveCache();
+    renderOrders();
+    renderReports();
+    cancellationOrderId = '';
+    $('cancel-dialog').close();
+    showToast('Transaksi berhasil dibatalkan.');
+  } catch (error) {
+    setCancellationError(error.message);
+  } finally {
+    cancellationInProgress = false;
+    submitButton.textContent = 'Ya, batalkan transaksi';
+    if ($('cancel-dialog').open) renderCancellationForm();
+  }
+}
+
 function renderOrders() {
-  const orders = state.orders.filter((order) => order.dateKey === dateKey());
+  const orders = state.orders.filter((order) => order.dateKey === dateKey() && order.status !== 'cancelled');
   $('orders-board').innerHTML = orders.length ? orders.map((order) => {
     const debt = debtDetails(order);
     const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
@@ -229,11 +317,12 @@ function getPeriodRange(period) {
 
 function ordersForPeriod(period) {
   const { start, end } = getPeriodRange(period);
-  return state.orders.filter((order) => { const time = new Date(order.createdAt); return time >= start && time <= end && order.status !== 'cancelled'; });
+  return state.orders.filter((order) => { const time = new Date(order.createdAt); return time >= start && time <= end; });
 }
 
 function renderReports() {
   const orders = ordersForPeriod(reportPeriod);
+  const activeOrders = orders.filter((order) => order.status !== 'cancelled');
   const metrics = calculateReportMetrics(orders);
   $('metric-revenue').textContent = rupiah(metrics.revenue);
   $('metric-orders').textContent = metrics.orderCount;
@@ -241,7 +330,7 @@ function renderReports() {
   $('metric-average').textContent = rupiah(metrics.average);
   $('metric-debt').textContent = rupiah(metrics.debtTotal);
   const map = {};
-  orders.forEach((order) => order.items.forEach((item) => {
+  activeOrders.forEach((order) => order.items.forEach((item) => {
     if (!map[item.id]) map[item.id] = { name: item.name, qty: 0, revenue: 0 };
     map[item.id].qty += Number(item.qty || 0); map[item.id].revenue += Number(item.subtotal || 0);
   }));
@@ -250,9 +339,15 @@ function renderReports() {
   $('best-sellers').innerHTML = products.length ? products.slice(0, 8).map((product) => `<div class="best-row"><div><strong>${product.name}</strong><span>${product.qty} item · ${rupiah(product.revenue)}</span></div><strong>${product.qty}</strong><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, product.qty / max * 100)}%"></div></div></div>`).join('') : '<div class="empty-state">Belum ada data penjualan pada periode ini.</div>';
   $('transactions-list').innerHTML = orders.length ? orders.map((order) => {
     const debt = debtDetails(order);
+    const cancellation = cancellationDetails(order);
     const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
-    return `<div class="transaction-row"><div><strong>${order.queue} · ${debt.paymentLabel}</strong><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${item.qty}× ${item.name}`).join(', ')}</div>${debtMarkup}</div>`;
+    const cancellationMarkup = cancellation.isCancelled ? `<div class="cancellation-info"><strong>${escapeHtml(cancellation.reason || 'Dibatalkan')}</strong>${cancellation.detail ? `<span>${escapeHtml(cancellation.detail)}</span>` : ''}${cancellation.cancelledAt ? `<time datetime="${escapeHtml(cancellation.cancelledAt)}">Dibatalkan ${new Date(cancellation.cancelledAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}</div>` : '';
+    const actionMarkup = cancellation.isCancelled ? '' : `<div class="transaction-actions"><button class="transaction-cancel-button" data-cancel-id="${escapeHtml(order.id)}">Batalkan transaksi</button></div>`;
+    return `<div class="transaction-row"><div><div class="transaction-heading"><strong>${escapeHtml(order.queue)} · ${escapeHtml(debt.paymentLabel)}</strong><span class="status-pill ${escapeHtml(order.status)}">${escapeHtml(statusLabel(order.status))}</span></div><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${Number(item.qty) || 0}× ${escapeHtml(item.name)}`).join(', ')}</div>${debtMarkup}${cancellationMarkup}${actionMarkup}</div>`;
   }).join('') : '<div class="empty-state">Belum ada transaksi pada periode ini.</div>';
+  document.querySelectorAll('[data-cancel-id]').forEach((button) => {
+    button.onclick = () => openCancelDialog(button.dataset.cancelId);
+  });
 }
 
 function renderSettings() {
@@ -307,6 +402,14 @@ function init() {
   $('floating-cart').onclick = openCart; $('close-cart-btn').onclick = closeCart; $('scrim').onclick = closeCart; $('checkout-btn').onclick = checkout;
   $('new-order-btn').onclick = () => $('success-dialog').close(); $('print-ticket-btn').onclick = () => window.print(); $('export-btn').onclick = exportCsv;
   $('sync-orders-btn').onclick = () => syncAll(); $('sync-all-btn').onclick = () => syncAll();
+  $('cancel-close-btn').onclick = closeCancelDialog;
+  $('cancel-dialog-back-btn').onclick = closeCancelDialog;
+  $('cancel-submit-btn').onclick = submitCancellation;
+  $('cancel-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeCancelDialog(); });
+  document.querySelectorAll('input[name="cancel-reason"]').forEach((input) => {
+    input.onchange = () => { setCancellationError(); renderCancellationForm(); };
+  });
+  $('cancel-detail').oninput = () => { setCancellationError(); renderCancellationForm(); };
   document.querySelectorAll('.payment-option').forEach((button) => { button.onclick = () => {
     selectedPayment = button.dataset.payment;
     debtNoteTouched = false;

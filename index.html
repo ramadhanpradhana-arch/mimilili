@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -137,8 +137,42 @@
       <button id="new-order-btn" class="checkout-button">Pesanan berikutnya</button>
     </div>
   </dialog>
+  <dialog id="cancel-dialog" class="cancel-dialog" aria-labelledby="cancel-dialog-title">
+    <div class="cancel-dialog-head">
+      <div>
+        <p class="eyebrow">Riwayat transaksi</p>
+        <h2 id="cancel-dialog-title">Batalkan transaksi?</h2>
+      </div>
+      <button id="cancel-close-btn" class="icon-button" type="button" aria-label="Tutup dialog">×</button>
+    </div>
+    <p id="cancel-order-summary" class="cancel-order-summary"></p>
+    <fieldset class="cancel-reasons">
+      <legend>Alasan pembatalan</legend>
+      <label class="cancel-option">
+        <input type="radio" name="cancel-reason" value="Salah input" />
+        <span><strong>Salah input</strong><small>Menu, jumlah, atau pembayaran keliru.</small></span>
+      </label>
+      <label class="cancel-option">
+        <input type="radio" name="cancel-reason" value="Pesanan tidak jadi" />
+        <span><strong>Pesanan tidak jadi</strong><small>Pembeli membatalkan pesanannya.</small></span>
+      </label>
+      <label class="cancel-option">
+        <input type="radio" name="cancel-reason" value="Lainnya" />
+        <span><strong>Lainnya</strong><small>Tuliskan alasan singkat.</small></span>
+      </label>
+    </fieldset>
+    <div id="cancel-detail-field" class="cancel-detail-field" hidden>
+      <label for="cancel-detail">Detail alasan <span>Wajib</span></label>
+      <textarea id="cancel-detail" maxlength="250" rows="3" placeholder="Contoh: transaksi tercatat dua kali"></textarea>
+    </div>
+    <p id="cancel-error" class="cancel-error" role="alert" hidden></p>
+    <div class="cancel-dialog-actions">
+      <button id="cancel-dialog-back-btn" class="secondary-button" type="button">Kembali</button>
+      <button id="cancel-submit-btn" class="danger-button" type="button" disabled>Ya, batalkan transaksi</button>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="pos-core.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="pos-core.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
