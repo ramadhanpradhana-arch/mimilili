@@ -65,6 +65,33 @@
     };
   }
 
+  function rankBestSellers(orders) {
+    const products = new Map();
+    (Array.isArray(orders) ? orders : [])
+      .filter((order) => order.status !== 'cancelled')
+      .forEach((order) => (Array.isArray(order.items) ? order.items : []).forEach((item) => {
+        const id = String(item.id || item.name || '');
+        if (!products.has(id)) {
+          products.set(id, { id, name: String(item.name || ''), qty: 0, revenue: 0 });
+        }
+        const product = products.get(id);
+        product.qty += Number(item.qty || 0);
+        product.revenue += Number(item.subtotal || 0);
+      }));
+    return [...products.values()]
+      .filter((product) => product.qty > 0)
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue || a.name.localeCompare(b.name, 'id'));
+  }
+
+  function bestSellerView(products, expanded, limit = 5) {
+    const ranked = Array.isArray(products) ? products : [];
+    return {
+      items: expanded ? ranked : ranked.slice(0, limit),
+      total: ranked.length,
+      canToggle: ranked.length > limit
+    };
+  }
+
   function buildCsvRows(orders, formatDate, statusLabel) {
     const rows = [[
       'ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang',
@@ -153,6 +180,8 @@
     checkoutDisabled,
     debtDetails,
     calculateReportMetrics,
+    rankBestSellers,
+    bestSellerView,
     buildCsvRows,
     escapeHtml,
     safeCsvCell,

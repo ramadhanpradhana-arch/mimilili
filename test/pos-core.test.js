@@ -201,3 +201,51 @@ test('only active POS statuses can enter the cancellation flow', () => {
   assert.equal(core.canCancelOrder({ status: 'archived' }), false);
   assert.equal(core.canCancelOrder(null), false);
 });
+
+test('best sellers include only sold items from active orders in stable rank order', () => {
+  const orders = [
+    {
+      status: 'done',
+      items: [
+        { id: 'M02', name: 'Berry Tea', qty: 2, subtotal: 20000 },
+        { id: 'M01', name: 'Apple Tea', qty: 2, subtotal: 22000 },
+        { id: 'M03', name: 'Zero Tea', qty: 0, subtotal: 0 }
+      ]
+    },
+    {
+      status: 'cancelled',
+      items: [{ id: 'M04', name: 'Cancelled Tea', qty: 9, subtotal: 90000 }]
+    },
+    {
+      status: 'done',
+      items: [{ id: 'M05', name: 'Archived Tea', qty: 1, subtotal: 10000 }]
+    }
+  ];
+
+  assert.deepEqual(core.rankBestSellers(orders), [
+    { id: 'M01', name: 'Apple Tea', qty: 2, revenue: 22000 },
+    { id: 'M02', name: 'Berry Tea', qty: 2, revenue: 20000 },
+    { id: 'M05', name: 'Archived Tea', qty: 1, revenue: 10000 }
+  ]);
+});
+
+test('best seller view limits collapsed results and exposes all expanded results', () => {
+  const products = Array.from({ length: 7 }, (_, index) => ({
+    id: `M${index}`,
+    name: `Menu ${index}`,
+    qty: 7 - index,
+    revenue: 1000
+  }));
+
+  assert.deepEqual(core.bestSellerView(products, false), {
+    items: products.slice(0, 5),
+    total: 7,
+    canToggle: true
+  });
+  assert.deepEqual(core.bestSellerView(products, true), {
+    items: products,
+    total: 7,
+    canToggle: true
+  });
+  assert.equal(core.bestSellerView(products.slice(0, 5), false).canToggle, false);
+});
