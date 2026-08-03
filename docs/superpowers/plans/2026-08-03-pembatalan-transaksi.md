@@ -287,7 +287,7 @@ function ensureCancellationColumns_(sheet) {
 
 - [ ] **Step 2: Document exact server-side reason validation and safe idempotent cancellation**
 
-`cancelOrder_` must acquire `LockService.getScriptLock()`, find the ID in `Pesanan App`, return the existing cancelled order without a second write when column G already equals `Dibatalkan`, validate the exact reason allowlist, require and cap `cancelDetail` for `Lainnya`, store safe text in K/L, store a server `Date` in M, update G/K/L/M together, and set column I of every matching `Detail Pesanan App` row to `Dibatalkan`.
+`cancelOrder_` must acquire `LockService.getScriptLock()`, find the ID in `Pesanan App`, return the existing cancelled order without a second write when column G already equals `Dibatalkan`, validate the exact reason and active-status allowlists, require and cap `cancelDetail` for `Lainnya`, then atomically update G/K/L/M and every matching detail status through one `Sheets.Spreadsheets.batchUpdate` call.
 
 - [ ] **Step 3: Document `doPost` routing and `getOrders_` mappings**
 

@@ -114,9 +114,9 @@ function cancelledOrderResponse_(orderRow, detailRows) {
 
 ## 3. Tambahkan `cancelOrder_`
 
-Fungsi ini memvalidasi alasan di server, memakai penguncian, mempertahankan baris, dan mencoba mengembalikan nilai lama jika salah satu penulisan gagal.
+Fungsi ini memvalidasi alasan di server, memakai penguncian, mempertahankan baris, dan menulis perubahan utama/detail dalam satu batch atomik.
 
-Fungsi `safeSheetText_` berasal dari panduan Hutang dan harus tetap tersedia agar teks tidak dijalankan sebagai formula Google Sheets.
+Sebelum menempelkan fungsi, buka **Services (+)** pada editor Apps Script, tambahkan **Google Sheets API**, lalu simpan. Fungsi memakai `Sheets.Spreadsheets.batchUpdate`, yang memvalidasi semua subrequest terlebih dahulu dan menerapkannya bersama-sama secara atomik sesuai [dokumentasi resmi Google Sheets API](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/batchUpdate).
 
 ```javascript
 function cancelOrder_(payload) {
@@ -193,20 +193,30 @@ function cancelOrder_(payload) {
     }
 
     var orderRow = orderRows[orderIndex];
+    var currentStatus = String(orderRow[6] || '');
 
-    if (String(orderRow[6] || '') === 'Dibatalkan') {
+    if (currentStatus === 'Dibatalkan') {
       return {
         ok: true,
         order: cancelledOrderResponse_(orderRow, detailRows)
       };
     }
 
+    var cancellableStatuses = [
+      'Menunggu',
+      'Diproses',
+      'Selesai'
+    ];
+
+    if (cancellableStatuses.indexOf(currentStatus) === -1) {
+      throw new Error('Status transaksi tidak dapat dibatalkan.');
+    }
+
     var matchingDetailRows = [];
     for (var detailIndex = 0; detailIndex < detailRows.length; detailIndex += 1) {
       if (String(detailRows[detailIndex][0] || '') === transactionId) {
         matchingDetailRows.push({
-          sheetRow: detailIndex + 2,
-          oldStatus: detailRows[detailIndex][8]
+          sheetRow: detailIndex + 2
         });
       }
     }
@@ -216,47 +226,99 @@ function cancelOrder_(payload) {
     }
 
     var orderSheetRow = orderIndex + 2;
-    var previousValues = orderSheet
-      .getRange(orderSheetRow, 7, 1, 7)
-      .getValues()[0];
     var now = new Date();
+    var batchRequests = [
+      {
+        updateCells: {
+          range: {
+            sheetId: orderSheet.getSheetId(),
+            startRowIndex: orderSheetRow - 1,
+            endRowIndex: orderSheetRow,
+            startColumnIndex: 6,
+            endColumnIndex: 7
+          },
+          rows: [{
+            values: [{
+              userEnteredValue: {
+                stringValue: 'Dibatalkan'
+              }
+            }]
+          }],
+          fields: 'userEnteredValue'
+        }
+      },
+      {
+        updateCells: {
+          range: {
+            sheetId: orderSheet.getSheetId(),
+            startRowIndex: orderSheetRow - 1,
+            endRowIndex: orderSheetRow,
+            startColumnIndex: 10,
+            endColumnIndex: 13
+          },
+          rows: [{
+            values: [
+              { userEnteredValue: { stringValue: reason } },
+              { userEnteredValue: { stringValue: detail } },
+              {
+                userEnteredValue: {
+                  stringValue: now.toISOString()
+                }
+              }
+            ]
+          }],
+          fields: 'userEnteredValue'
+        }
+      }
+    ];
 
-    try {
-      orderSheet
-        .getRange(orderSheetRow, 7)
-        .setValue('Dibatalkan');
-      orderSheet
-        .getRange(orderSheetRow, 11, 1, 3)
-        .setValues([[
-          safeSheetText_(reason),
-          safeSheetText_(detail),
-          now
-        ]]);
-
-      matchingDetailRows.forEach(function(item) {
-        detailSheet
-          .getRange(item.sheetRow, 9)
-          .setValue('Dibatalkan');
+    matchingDetailRows.forEach(function(item) {
+      batchRequests.push({
+        updateCells: {
+          range: {
+            sheetId: detailSheet.getSheetId(),
+            startRowIndex: item.sheetRow - 1,
+            endRowIndex: item.sheetRow,
+            startColumnIndex: 8,
+            endColumnIndex: 9
+          },
+          rows: [{
+            values: [{
+              userEnteredValue: {
+                stringValue: 'Dibatalkan'
+              }
+            }]
+          }],
+          fields: 'userEnteredValue'
+        }
       });
+    });
 
-      SpreadsheetApp.flush();
-    } catch (writeError) {
-      orderSheet
-        .getRange(orderSheetRow, 7, 1, 7)
-        .setValues([previousValues]);
-      matchingDetailRows.forEach(function(item) {
-        detailSheet
-          .getRange(item.sheetRow, 9)
-          .setValue(item.oldStatus);
-      });
-      SpreadsheetApp.flush();
-      throw writeError;
+    Sheets.Spreadsheets.batchUpdate(
+      { requests: batchRequests },
+      spreadsheet.getId()
+    );
+    SpreadsheetApp.flush();
+
+    var storedStatus = String(
+      orderSheet.getRange(orderSheetRow, 7).getValue() || ''
+    );
+    var inconsistentDetail = matchingDetailRows.some(function(item) {
+      return String(
+        detailSheet.getRange(item.sheetRow, 9).getValue() || ''
+      ) !== 'Dibatalkan';
+    });
+
+    if (storedStatus !== 'Dibatalkan' || inconsistentDetail) {
+      throw new Error(
+        'Verifikasi pembatalan gagal. Periksa transaksi di Google Sheet.'
+      );
     }
 
     orderRow[6] = 'Dibatalkan';
     orderRow[10] = reason;
     orderRow[11] = detail;
-    orderRow[12] = now;
+    orderRow[12] = now.toISOString();
     matchingDetailRows.forEach(function(item) {
       detailRows[item.sheetRow - 2][8] = 'Dibatalkan';
     });
@@ -363,9 +425,11 @@ Gunakan deployment `/exec` yang sama agar environment variable Vercel tidak perl
 - Batalkan masing-masing satu transaksi `Menunggu`, `Diproses`, dan `Selesai`.
 - Uji `Salah input`, `Pesanan tidak jadi`, dan `Lainnya`.
 - Pastikan `Lainnya` tanpa detail ditolak oleh Apps Script.
+- Pastikan status selain `Menunggu`, `Diproses`, dan `Selesai` ditolak.
 - Pastikan jumlah baris `Pesanan App` dan `Detail Pesanan App` tidak berkurang.
 - Pastikan status transaksi utama dan semua detail terkait menjadi `Dibatalkan`.
 - Kirim permintaan yang sama dua kali dan pastikan tidak ada data atau waktu pembatalan baru.
+- Kirim perubahan status hampir bersamaan dengan pembatalan dan pastikan transaksi tidak dapat aktif kembali.
 - Pastikan transaksi batal hilang dari Antrean tetapi tetap tampil di Riwayat.
 - Pastikan omzet, jumlah transaksi, item terjual, dan menu terlaris mengecualikannya.
 - Export CSV dan periksa alasan, detail, serta waktu pembatalan.

@@ -6,6 +6,7 @@
   else root.MimililiCore = core;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function createCore() {
   const CANCELLATION_REASONS = ['Salah input', 'Pesanan tidak jadi', 'Lainnya'];
+  const CANCELLABLE_STATUSES = ['waiting', 'processing', 'done'];
 
   function normalizeDebtNote(payment, debtNote) {
     return payment === 'Hutang' ? String(debtNote || '').trim().slice(0, 250) : '';
@@ -142,6 +143,10 @@
     };
   }
 
+  function canCancelOrder(order) {
+    return Boolean(order && CANCELLABLE_STATUSES.includes(order.status));
+  }
+
   return {
     validateCheckout,
     buildOrderPayload,
@@ -153,6 +158,7 @@
     safeCsvCell,
     validateCancellation,
     buildCancellationPayload,
-    cancellationDetails
+    cancellationDetails,
+    canCancelOrder
   };
 });

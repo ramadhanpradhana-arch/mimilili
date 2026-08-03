@@ -192,3 +192,12 @@ test('CSV includes cancellation metadata without dropping cancelled rows', () =>
     'Lainnya', 'Pesanan duplikat', '2026-08-03T10:02:00.000Z'
   ]);
 });
+
+test('only active POS statuses can enter the cancellation flow', () => {
+  assert.equal(core.canCancelOrder({ status: 'waiting' }), true);
+  assert.equal(core.canCancelOrder({ status: 'processing' }), true);
+  assert.equal(core.canCancelOrder({ status: 'done' }), true);
+  assert.equal(core.canCancelOrder({ status: 'cancelled' }), false);
+  assert.equal(core.canCancelOrder({ status: 'archived' }), false);
+  assert.equal(core.canCancelOrder(null), false);
+});
