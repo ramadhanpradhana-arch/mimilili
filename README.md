@@ -3,22 +3,30 @@
 Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 
 ## Fitur
+
 - Hitung total belanja siswa
 - Nomor antrean otomatis harian (A001, A002, dst.)
-- Status pesanan: Menunggu, Diproses, Selesai
+- Status pesanan: Menunggu, Diproses, Selesai, Dibatalkan
 - Laporan omzet dan item terjual harian, mingguan, bulanan
 - Riwayat transaksi dan export CSV
 - Pembatalan transaksi dari Riwayat tanpa menghapus data Google Sheets
-- Cash/QRIS
+- Pembayaran Cash, QRIS, Pintro, dan Hutang
+- Satu Catatan Hutang bebas hingga 250 karakter
 - Bisa dipasang ke Home Screen sebagai PWA
-- Data tersimpan di browser perangkat
+- Google Sheets menjadi sumber data transaksi utama; cache browser hanya membantu tampilan dan ketahanan sementara
 
 ## Cara mencoba
 1. Buka folder ini lewat static web server.
 2. Contoh dari terminal: `python3 -m http.server 8000`
 3. Buka `http://localhost:8000`.
 
-Untuk penggunaan sungguhan, deploy folder ini ke Vercel, Netlify, atau Cloudflare Pages.
+Versi produksi tersedia di [mimilili.vercel.app](https://mimilili.vercel.app). Aplikasi memakai endpoint internal `/api/sheets` untuk meneruskan permintaan ke Google Apps Script tanpa membuka token di browser.
+
+## Status pembatalan transaksi
+
+- UI Riwayat, dialog alasan, proxy, dan aset PWA v5 sudah tersedia pada deployment Vercel dari commit `a78a368`.
+- Transaksi tidak dihapus. Status, alasan, detail opsional, dan waktu pembatalan tetap disimpan untuk audit.
+- Migrasi Apps Script dan penambahan kolom K–M pada Sheet masih harus diterapkan mengikuti panduan di bawah sebelum pembatalan berfungsi penuh.
 
 ## Panduan backend
 
@@ -26,4 +34,5 @@ Untuk penggunaan sungguhan, deploy folder ini ke Vercel, Netlify, atau Cloudflar
 - [Pembatalan transaksi](docs/google-apps-script-cancellation.md)
 
 ## Catatan penting
-Versi ini menyimpan data di satu perangkat/browser. Untuk sinkronisasi beberapa kasir, backup cloud, login, dan akses pemilik dari rumah, tambahkan backend seperti Supabase.
+
+Semua kasir menggunakan backend Google Apps Script dan Google Sheets yang sama. Jangan menghapus transaksi langsung dari Sheet; gunakan aksi **Batalkan transaksi** agar jejak audit tetap utuh. Pembatasan pembatalan berdasarkan peran kasir dapat ditambahkan pada roadmap berikutnya.
