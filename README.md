@@ -8,6 +8,7 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 - Status pesanan: Menunggu, Diproses, Selesai
 - Laporan omzet dan item terjual harian, mingguan, bulanan
 - Riwayat transaksi dan export CSV
+- Pembatalan transaksi dari Riwayat tanpa menghapus data Google Sheets
 - Cash/QRIS
 - Bisa dipasang ke Home Screen sebagai PWA
 - Data tersimpan di browser perangkat
@@ -18,6 +19,11 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 3. Buka `http://localhost:8000`.
 
 Untuk penggunaan sungguhan, deploy folder ini ke Vercel, Netlify, atau Cloudflare Pages.
+
+## Panduan backend
+
+- [Pembayaran Hutang](docs/google-apps-script-hutang.md)
+- [Pembatalan transaksi](docs/google-apps-script-cancellation.md)
 
 ## Catatan penting
 Versi ini menyimpan data di satu perangkat/browser. Untuk sinkronisasi beberapa kasir, backup cloud, login, dan akses pemilik dari rumah, tambahkan backend seperti Supabase.
