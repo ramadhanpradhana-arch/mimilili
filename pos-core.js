@@ -36,7 +36,7 @@
   }
 
   function debtDetails(order) {
-    const isDebt = order && order.payment === 'Hutang';
+    const isDebt = Boolean(order && order.payment === 'Hutang' && order.status !== 'cancelled');
     return {
       isDebt,
       paymentLabel: isDebt ? 'Hutang · Belum lunas' : String((order && order.payment) || ''),

@@ -125,6 +125,19 @@ test('Lainnya requires a non-whitespace cancellation detail', () => {
   });
 });
 
+test('cancelled Hutang is no longer labeled as unpaid debt', () => {
+  assert.deepEqual(core.debtDetails({
+    payment: 'Hutang',
+    debtNote: 'Budi - 7A',
+    status: 'cancelled'
+  }), {
+    isDebt: false,
+    paymentLabel: 'Hutang',
+    statusLabel: '',
+    note: ''
+  });
+});
+
 test('cancellation payload trims identifiers and free text', () => {
   assert.deepEqual(core.buildCancellationPayload(' TRX-1 ', 'Lainnya', '  Pembeli mengganti pesanan  '), {
     id: 'TRX-1',
