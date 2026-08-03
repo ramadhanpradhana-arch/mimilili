@@ -7,6 +7,7 @@ let cart = {};
 let selectedCategory = 'Semua';
 let selectedPayment = 'Cash';
 let reportPeriod = 'day';
+let bestSellersExpanded = false;
 let lastOrder = null;
 let debtNoteTouched = false;
 let checkoutInProgress = false;
@@ -19,6 +20,8 @@ const {
   checkoutDisabled,
   debtDetails,
   calculateReportMetrics,
+  rankBestSellers,
+  bestSellerView,
   buildCsvRows,
   escapeHtml,
   safeCsvCell,
@@ -325,21 +328,20 @@ function ordersForPeriod(period) {
 
 function renderReports() {
   const orders = ordersForPeriod(reportPeriod);
-  const activeOrders = orders.filter((order) => order.status !== 'cancelled');
   const metrics = calculateReportMetrics(orders);
   $('metric-revenue').textContent = rupiah(metrics.revenue);
   $('metric-orders').textContent = metrics.orderCount;
   $('metric-items').textContent = metrics.itemCount;
   $('metric-average').textContent = rupiah(metrics.average);
   $('metric-debt').textContent = rupiah(metrics.debtTotal);
-  const map = {};
-  activeOrders.forEach((order) => order.items.forEach((item) => {
-    if (!map[item.id]) map[item.id] = { name: item.name, qty: 0, revenue: 0 };
-    map[item.id].qty += Number(item.qty || 0); map[item.id].revenue += Number(item.subtotal || 0);
-  }));
-  const products = Object.values(map).sort((a, b) => b.qty - a.qty);
+  const products = rankBestSellers(orders);
+  const view = bestSellerView(products, bestSellersExpanded);
   const max = products[0]?.qty || 1;
-  $('best-sellers').innerHTML = products.length ? products.slice(0, 8).map((product) => `<div class="best-row"><div><strong>${product.name}</strong><span>${product.qty} item · ${rupiah(product.revenue)}</span></div><strong>${product.qty}</strong><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, product.qty / max * 100)}%"></div></div></div>`).join('') : '<div class="empty-state">Belum ada data penjualan pada periode ini.</div>';
+  $('best-sellers').innerHTML = view.items.length ? view.items.map((product) => `<div class="best-row"><div><strong>${escapeHtml(product.name)}</strong><span>${product.qty} item · ${rupiah(product.revenue)}</span></div><strong>${product.qty}</strong><div class="bar-track"><div class="bar-fill" style="width:${product.qty / max * 100}%"></div></div></div>`).join('') : '<div class="empty-state">Belum ada data penjualan pada periode ini.</div>';
+  const bestSellersToggle = $('best-sellers-toggle');
+  bestSellersToggle.hidden = !view.canToggle;
+  bestSellersToggle.setAttribute('aria-expanded', String(bestSellersExpanded));
+  bestSellersToggle.textContent = bestSellersExpanded ? 'Tampilkan lebih sedikit' : `Lihat semua (${view.total} menu)`;
   $('transactions-list').innerHTML = orders.length ? orders.map((order) => {
     const debt = debtDetails(order);
     const cancellation = cancellationDetails(order);
@@ -404,6 +406,7 @@ function init() {
   renderCategories(); renderMenu(); renderCart(); renderOrders(); renderReports(); renderSettings(); initNavigation();
   $('floating-cart').onclick = openCart; $('close-cart-btn').onclick = closeCart; $('scrim').onclick = closeCart; $('checkout-btn').onclick = checkout;
   $('new-order-btn').onclick = () => $('success-dialog').close(); $('print-ticket-btn').onclick = () => window.print(); $('export-btn').onclick = exportCsv;
+  $('best-sellers-toggle').onclick = () => { bestSellersExpanded = !bestSellersExpanded; renderReports(); };
   $('sync-orders-btn').onclick = () => syncAll(); $('sync-all-btn').onclick = () => syncAll();
   $('cancel-close-btn').onclick = closeCancelDialog;
   $('cancel-dialog-back-btn').onclick = closeCancelDialog;
@@ -422,7 +425,7 @@ function init() {
   }; });
   $('debt-note').oninput = () => { debtNoteTouched = true; renderCart(); };
   $('debt-note').onblur = () => { debtNoteTouched = true; renderCart(); };
-  document.querySelectorAll('#period-tabs button').forEach((button) => { button.onclick = () => { reportPeriod = button.dataset.period; document.querySelectorAll('#period-tabs button').forEach((item) => item.classList.toggle('active', item === button)); renderReports(); }; });
+  document.querySelectorAll('#period-tabs button').forEach((button) => { button.onclick = () => { reportPeriod = button.dataset.period; bestSellersExpanded = false; document.querySelectorAll('#period-tabs button').forEach((item) => item.classList.toggle('active', item === button)); renderReports(); }; });
   syncAll(false);
 }
 
