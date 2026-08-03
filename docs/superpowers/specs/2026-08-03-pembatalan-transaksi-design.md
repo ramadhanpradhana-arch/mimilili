@@ -1,6 +1,6 @@
 # Desain Fitur Pembatalan Transaksi
 
-Tanggal: 3 Agustus 2026  
+Tanggal: 3 Agustus 2026
 Status: Disetujui
 
 ## Tujuan dan ruang lingkup
@@ -35,4 +35,3 @@ Transaksi yang dibatalkan tidak muncul sebagai antrean aktif dan tidak dihitung 
 - Pembatalan gagal tidak mengubah UI menjadi berhasil.
 - Permintaan ulang aman.
 - Transaksi batal tetap terlihat di Riwayat/CSV tetapi tidak masuk antrean dan perhitungan penjualan.
-
