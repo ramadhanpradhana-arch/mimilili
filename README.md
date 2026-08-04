@@ -12,6 +12,7 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 - Riwayat transaksi dan export CSV
 - Pembatalan transaksi dari Riwayat tanpa menghapus data Google Sheets
 - Pembayaran Cash, QRIS, Pintro, dan Hutang
+- Hitung uang diterima dan kembalian untuk pembayaran Cash
 - Satu Catatan Hutang bebas hingga 250 karakter
 - Bisa dipasang ke Home Screen sebagai PWA
 - Google Sheets menjadi sumber data transaksi utama; cache browser hanya membantu tampilan dan ketahanan sementara
@@ -45,3 +46,9 @@ Versi produksi tersedia di [mimilili.vercel.app](https://mimilili.vercel.app). A
 ## Catatan penting
 
 Semua kasir menggunakan backend Google Apps Script dan Google Sheets yang sama. Jangan menghapus transaksi langsung dari Sheet; gunakan aksi **Batalkan transaksi** agar jejak audit tetap utuh. Pembatasan pembatalan berdasarkan peran kasir dapat ditambahkan pada roadmap berikutnya.
+
+## Alur Cash dan kembalian
+
+Saat `Cash` dipilih, kasir wajib memasukkan nominal uang yang diterima. Aplikasi langsung menampilkan apakah uang masih kurang, pas, atau menghasilkan kembalian. Tombol **Bayar & buat nomor antrean** hanya aktif ketika nominal sudah mencukupi.
+
+Transaksi disimpan ketika tombol pembayaran ditekan. Setelah penyimpanan berhasil, dialog menampilkan nomor antrean, uang diterima, dan nominal kembalian. Tombol **OK, pesanan berikutnya** hanya menutup dialog dan menyiapkan transaksi baru. Nominal tunai dan kembalian tidak ditambahkan ke Google Sheets.
