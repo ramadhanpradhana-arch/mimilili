@@ -64,12 +64,27 @@
 
   function debtDetails(order) {
     const isDebt = Boolean(order && order.payment === 'Hutang' && order.status !== 'cancelled');
+    const isPaid = Boolean(isDebt && order.debtStatus === 'paid');
+    const isUnpaid = Boolean(isDebt && !isPaid);
     return {
       isDebt,
-      paymentLabel: isDebt ? 'Hutang · Belum lunas' : String((order && order.payment) || ''),
-      statusLabel: isDebt ? 'Belum lunas' : '',
-      note: isDebt ? String(order.debtNote || '') : ''
+      isUnpaid,
+      isPaid,
+      paymentLabel: isPaid ? 'Hutang · Lunas' : isUnpaid ? 'Hutang · Belum lunas' : String((order && order.payment) || ''),
+      statusLabel: isPaid ? 'Lunas' : isUnpaid ? 'Belum lunas' : '',
+      note: isDebt ? String(order.debtNote || '') : '',
+      settledAt: isPaid ? String(order.debtSettledAt || '') : ''
     };
+  }
+
+  function canSettleDebt(order) {
+    return debtDetails(order).isUnpaid;
+  }
+
+  function buildDebtSettlementPayload(id) {
+    const normalizedId = String(id || '').trim();
+    if (!normalizedId) throw new Error('ID transaksi tidak valid.');
+    return { id: normalizedId };
   }
 
   function calculateReportMetrics(orders) {
@@ -80,7 +95,7 @@
       return sum + items.reduce((inner, item) => inner + Number(item.qty || 0), 0);
     }, 0);
     const debtTotal = activeOrders
-      .filter((order) => order.payment === 'Hutang')
+      .filter((order) => debtDetails(order).isUnpaid)
       .reduce((sum, order) => sum + Number(order.total || 0), 0);
     return {
       revenue,
@@ -122,7 +137,7 @@
     const rows = [[
       'ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang',
       'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total',
-      'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'
+      'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan', 'Waktu Pelunasan'
     ]];
     (Array.isArray(orders) ? orders : []).forEach((order) => {
       const debt = debtDetails(order);
@@ -141,7 +156,8 @@
         order.total,
         cancellation.reason,
         cancellation.detail,
-        cancellation.cancelledAt
+        cancellation.cancelledAt,
+        debt.settledAt
       ]);
     });
     return rows;
@@ -206,6 +222,8 @@
     buildOrderPayload,
     checkoutDisabled,
     debtDetails,
+    canSettleDebt,
+    buildDebtSettlementPayload,
     calculateReportMetrics,
     rankBestSellers,
     bestSellerView,

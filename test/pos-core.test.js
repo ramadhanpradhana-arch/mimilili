@@ -89,18 +89,64 @@ test('checkout stays disabled for the whole in-flight request', () => {
 test('Hutang is labeled unpaid and exposes its note', () => {
   assert.deepEqual(core.debtDetails({ payment: 'Hutang', debtNote: 'Budi <7A>' }), {
     isDebt: true,
+    isUnpaid: true,
+    isPaid: false,
     paymentLabel: 'Hutang · Belum lunas',
     statusLabel: 'Belum lunas',
-    note: 'Budi <7A>'
+    note: 'Budi <7A>',
+    settledAt: ''
   });
+});
+
+test('legacy Hutang without debtStatus is treated as unpaid', () => {
+  assert.deepEqual(core.debtDetails({
+    payment: 'Hutang', debtNote: 'Budi - 7A', status: 'done'
+  }), {
+    isDebt: true,
+    isUnpaid: true,
+    isPaid: false,
+    paymentLabel: 'Hutang · Belum lunas',
+    statusLabel: 'Belum lunas',
+    note: 'Budi - 7A',
+    settledAt: ''
+  });
+});
+
+test('paid Hutang exposes its settlement and cannot be settled again from UI', () => {
+  const order = {
+    payment: 'Hutang', debtNote: 'Budi - 7A', status: 'done', debtStatus: 'paid',
+    debtSettledAt: '2026-08-04T10:15:00.000Z'
+  };
+  assert.deepEqual(core.debtDetails(order), {
+    isDebt: true,
+    isUnpaid: false,
+    isPaid: true,
+    paymentLabel: 'Hutang · Lunas',
+    statusLabel: 'Lunas',
+    note: 'Budi - 7A',
+    settledAt: '2026-08-04T10:15:00.000Z'
+  });
+  assert.equal(core.canSettleDebt(order), false);
+});
+
+test('only active unpaid Hutang can enter settlement flow', () => {
+  assert.equal(core.canSettleDebt({ payment: 'Hutang', status: 'waiting' }), true);
+  assert.equal(core.canSettleDebt({ payment: 'Hutang', status: 'done', debtStatus: 'unpaid' }), true);
+  assert.equal(core.canSettleDebt({ payment: 'Hutang', status: 'done', debtStatus: 'paid' }), false);
+  assert.equal(core.canSettleDebt({ payment: 'Hutang', status: 'cancelled' }), false);
+  assert.equal(core.canSettleDebt({ payment: 'Cash', status: 'done' }), false);
+  assert.equal(core.canSettleDebt(null), false);
 });
 
 test('Cash has no debt label or note', () => {
   assert.deepEqual(core.debtDetails({ payment: 'Cash', debtNote: 'stale data' }), {
     isDebt: false,
+    isUnpaid: false,
+    isPaid: false,
     paymentLabel: 'Cash',
     statusLabel: '',
-    note: ''
+    note: '',
+    settledAt: ''
   });
 });
 
@@ -120,6 +166,27 @@ test('report metrics include Hutang in revenue and outstanding debt', () => {
   });
 });
 
+test('paid Hutang remains revenue but leaves outstanding debt', () => {
+  const metrics = core.calculateReportMetrics([
+    { payment: 'Hutang', debtStatus: 'unpaid', total: 20000, status: 'done', items: [{ qty: 2 }] },
+    { payment: 'Hutang', debtStatus: 'paid', total: 15000, status: 'done', items: [{ qty: 1 }] },
+    { payment: 'Cash', total: 10000, status: 'done', items: [{ qty: 1 }] }
+  ]);
+
+  assert.deepEqual(metrics, {
+    revenue: 45000,
+    orderCount: 3,
+    itemCount: 4,
+    average: 15000,
+    debtTotal: 20000
+  });
+});
+
+test('settlement payload trims and validates the transaction ID', () => {
+  assert.deepEqual(core.buildDebtSettlementPayload(' TRX-1 '), { id: 'TRX-1' });
+  assert.throws(() => core.buildDebtSettlementPayload('   '), /ID transaksi tidak valid/);
+});
+
 test('CSV rows include unpaid status and debt note only for Hutang', () => {
   const rows = core.buildCsvRows([
     {
@@ -135,10 +202,23 @@ test('CSV rows include unpaid status and debt note only for Hutang', () => {
   ], (value) => value, (value) => ({ waiting: 'Menunggu', done: 'Selesai' }[value]));
 
   assert.deepEqual(rows, [
-    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total', 'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'],
-    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000, '', '', ''],
-    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000, '', '', '']
+    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total', 'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan', 'Waktu Pelunasan'],
+    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000, '', '', '', ''],
+    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000, '', '', '', '']
   ]);
+});
+
+test('CSV exports paid debt status and settlement time', () => {
+  const rows = core.buildCsvRows([{
+    id: 'TRX-1', queue: 'A001', createdAt: '2026-08-04T10:00:00.000Z',
+    payment: 'Hutang', debtNote: 'Budi - 7A', debtStatus: 'paid',
+    debtSettledAt: '2026-08-04T10:15:00.000Z', status: 'done', total: 20000,
+    items: [{ name: 'Peach Tea', qty: 2 }]
+  }], (value) => value, (value) => value);
+
+  assert.equal(rows[0].at(-1), 'Waktu Pelunasan');
+  assert.equal(rows[1][4], 'Lunas');
+  assert.equal(rows[1].at(-1), '2026-08-04T10:15:00.000Z');
 });
 
 test('debt notes are escaped before HTML rendering', () => {
@@ -171,9 +251,12 @@ test('cancelled Hutang is no longer labeled as unpaid debt', () => {
     status: 'cancelled'
   }), {
     isDebt: false,
+    isUnpaid: false,
+    isPaid: false,
     paymentLabel: 'Hutang',
     statusLabel: '',
-    note: ''
+    note: '',
+    settledAt: ''
   });
 });
 
@@ -224,11 +307,11 @@ test('CSV includes cancellation metadata without dropping cancelled rows', () =>
     cancelledAt: '2026-08-03T10:02:00.000Z'
   }], (value) => value, (value) => value);
 
-  assert.deepEqual(rows[0].slice(-3), [
-    'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan'
+  assert.deepEqual(rows[0].slice(-4), [
+    'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan', 'Waktu Pelunasan'
   ]);
-  assert.deepEqual(rows[1].slice(-3), [
-    'Lainnya', 'Pesanan duplikat', '2026-08-03T10:02:00.000Z'
+  assert.deepEqual(rows[1].slice(-4), [
+    'Lainnya', 'Pesanan duplikat', '2026-08-03T10:02:00.000Z', ''
   ]);
 });
 
