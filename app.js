@@ -7,6 +7,7 @@ let cart = {};
 let selectedCategory = 'Semua';
 let selectedPayment = 'Cash';
 let reportPeriod = 'day';
+let selectedPaymentReport = 'Cash';
 let bestSellersExpanded = false;
 let lastOrder = null;
 let debtNoteTouched = false;
@@ -24,6 +25,7 @@ const {
   checkoutDisabled,
   debtDetails,
   calculateReportMetrics,
+  calculatePaymentMethodSummary,
   rankBestSellers,
   bestSellerView,
   buildCsvRows,
@@ -414,6 +416,15 @@ function ordersForPeriod(period) {
 function renderReports() {
   const orders = ordersForPeriod(reportPeriod);
   const metrics = calculateReportMetrics(orders);
+  const paymentSummary = calculatePaymentMethodSummary(orders);
+  const selectedSummary = paymentSummary[selectedPaymentReport];
+  $('payment-report-count').textContent = `${selectedSummary.transactionCount} transaksi`;
+  $('payment-report-total').textContent = rupiah(selectedSummary.totalAmount);
+  document.querySelectorAll('[data-payment-report]').forEach((button) => {
+    const isActive = button.dataset.paymentReport === selectedPaymentReport;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-selected', String(isActive));
+  });
   $('metric-revenue').textContent = rupiah(metrics.revenue);
   $('metric-orders').textContent = metrics.orderCount;
   $('metric-items').textContent = metrics.itemCount;
@@ -497,6 +508,12 @@ function init() {
   $('floating-cart').onclick = openCart; $('close-cart-btn').onclick = closeCart; $('scrim').onclick = closeCart; $('checkout-btn').onclick = checkout;
   $('new-order-btn').onclick = () => $('success-dialog').close(); $('print-ticket-btn').onclick = () => window.print(); $('export-btn').onclick = exportCsv;
   $('best-sellers-toggle').onclick = () => { bestSellersExpanded = !bestSellersExpanded; renderReports(); };
+  document.querySelectorAll('[data-payment-report]').forEach((button) => {
+    button.onclick = () => {
+      selectedPaymentReport = button.dataset.paymentReport;
+      renderReports();
+    };
+  });
   $('sync-orders-btn').onclick = () => syncAll(); $('sync-all-btn').onclick = () => syncAll();
   $('cancel-close-btn').onclick = closeCancelDialog;
   $('cancel-dialog-back-btn').onclick = closeCancelDialog;

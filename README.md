@@ -8,6 +8,7 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 - Nomor antrean otomatis harian (A001, A002, dst.)
 - Status pesanan: Menunggu, Diproses, Selesai, Dibatalkan
 - Laporan omzet dan item terjual harian, mingguan, bulanan
+- Ringkasan Cash, QRIS, dan Pintro berupa jumlah transaksi serta total nominal untuk periode hari, minggu, atau bulan
 - Menu terlaris: 5 item awal dengan tombol **Lihat semua** untuk seluruh menu yang terjual
 - Riwayat transaksi dan export CSV
 - Pembatalan transaksi dari Riwayat tanpa menghapus data Google Sheets
