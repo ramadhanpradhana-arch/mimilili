@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -104,6 +104,11 @@
           <button class="payment-option" data-payment="Pintro">Pintro</button>
           <button class="payment-option" data-payment="Hutang">Hutang</button>
         </div>
+        <div class="cash-payment-field" id="cash-payment-field">
+          <label for="cash-received">Uang diterima <span>Wajib</span></label>
+          <input id="cash-received" type="number" min="1" step="1" inputmode="numeric" autocomplete="off" placeholder="Contoh: 30000" aria-describedby="cash-payment-result" />
+          <strong id="cash-payment-result" class="cash-payment-result empty" aria-live="polite">Masukkan uang diterima.</strong>
+        </div>
         <div class="debt-note-field" id="debt-note-field" hidden>
           <label for="debt-note">Catatan Hutang <span>Wajib</span></label>
           <input id="debt-note" type="text" maxlength="250" autocomplete="off" placeholder="Contoh: Budi - Kelas 7A" aria-describedby="debt-note-help debt-note-error" />
@@ -133,9 +138,13 @@
     <p class="eyebrow">Pesanan berhasil</p><h2>Nomor antrean</h2>
     <div id="success-queue" class="queue-number">A001</div>
     <p id="success-total" class="success-total">Rp0 · Cash</p>
+    <div id="success-cash-details" class="success-cash-details" hidden>
+      <div><span>Uang diterima</span><strong id="success-cash-received">Rp0</strong></div>
+      <div class="success-change"><span>Kembalian</span><strong id="success-cash-change">Rp0</strong></div>
+    </div>
     <div class="dialog-actions">
       <button id="print-ticket-btn" class="secondary-button">Cetak tiket</button>
-      <button id="new-order-btn" class="checkout-button">Pesanan berikutnya</button>
+      <button id="new-order-btn" class="checkout-button">OK, pesanan berikutnya</button>
     </div>
   </dialog>
   <dialog id="cancel-dialog" class="cancel-dialog" aria-labelledby="cancel-dialog-title">
@@ -173,7 +182,7 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="pos-core.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="pos-core.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
