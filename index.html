@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -52,6 +52,22 @@
           <article class="metric-card"><span>Rata-rata order</span><strong id="metric-average">Rp0</strong></article>
           <article class="metric-card debt"><span>Hutang belum lunas</span><strong id="metric-debt">Rp0</strong></article>
         </div>
+
+        <article class="panel payment-report-panel">
+          <div class="panel-head payment-report-head">
+            <div><p class="eyebrow">Pembayaran</p><h3>Metode pembayaran</h3></div>
+            <span class="payment-report-period">Mengikuti periode di atas</span>
+          </div>
+          <div class="payment-report-tabs" role="tablist" aria-label="Pilih metode pembayaran">
+            <button type="button" class="active" role="tab" aria-selected="true" data-payment-report="Cash">Cash</button>
+            <button type="button" role="tab" aria-selected="false" data-payment-report="QRIS">QRIS</button>
+            <button type="button" role="tab" aria-selected="false" data-payment-report="Pintro">Pintro</button>
+          </div>
+          <dl class="payment-report-table" aria-live="polite">
+            <div><dt>Jumlah transaksi</dt><dd id="payment-report-count">0 transaksi</dd></div>
+            <div><dt>Total nominal</dt><dd id="payment-report-total">Rp0</dd></div>
+          </dl>
+        </article>
 
         <div class="report-grid">
           <article class="panel">
@@ -198,7 +214,7 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="pos-core.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="pos-core.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

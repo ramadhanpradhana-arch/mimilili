@@ -91,6 +91,22 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .metric-card.debt { grid-column: span 2; background: linear-gradient(145deg, #fff9e9, #fff2c8); border-color: #efdaa4; }
 .metric-card.debt span { color: #8a5b00; }
 .metric-card.debt strong { color: #6f4900; }
+.payment-report-panel { position: relative; margin-bottom: 14px; overflow: hidden; }
+.payment-report-panel::after { content: ''; position: absolute; top: -48px; right: -38px; width: 118px; height: 118px; border-radius: 50%; background: radial-gradient(circle, rgba(251,92,92,.13), rgba(251,92,92,0) 70%); pointer-events: none; }
+.payment-report-head { align-items: flex-start; position: relative; z-index: 1; }
+.payment-report-head h3 { margin-top: 2px; }
+.payment-report-period { max-width: 130px; color: var(--muted); font-size: 11px; line-height: 1.35; text-align: right; }
+.payment-report-tabs { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 5px; border-radius: 15px; background: #f3eee9; }
+.payment-report-tabs button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 850; transition: background .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.payment-report-tabs button.active { background: white; color: var(--coral-dark); box-shadow: 0 5px 16px rgba(70,47,38,.09); }
+.payment-report-tabs button:active { transform: translateY(1px); }
+.payment-report-tabs button:focus-visible { outline: 3px solid rgba(251,92,92,.25); outline-offset: 2px; }
+.payment-report-table { position: relative; z-index: 1; margin: 14px 0 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.payment-report-table > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; background: #fffdfa; }
+.payment-report-table > div + div { border-top: 1px solid var(--line); }
+.payment-report-table dt { color: var(--muted); font-size: 13px; }
+.payment-report-table dd { margin: 0; color: var(--ink); font-size: 16px; font-weight: 900; text-align: right; }
+.payment-report-table > div:last-child dd { color: var(--coral-dark); font-size: 20px; }
 .report-grid { display: grid; gap: 14px; }
 .panel { border: 1px solid var(--line); border-radius: 22px; padding: 17px; background: var(--panel); box-shadow: 0 9px 28px rgba(70,47,38,.045); }
 .panel-head { margin-bottom: 14px; }
