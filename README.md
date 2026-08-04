@@ -14,6 +14,7 @@ Aplikasi kasir mobile-first untuk booth Mimilili Food & Drinks.
 - Pembayaran Cash, QRIS, Pintro, dan Hutang
 - Hitung uang diterima dan kembalian untuk pembayaran Cash
 - Satu Catatan Hutang bebas hingga 250 karakter
+- Pelunasan penuh Hutang dari Riwayat dengan dialog konfirmasi
 - Bisa dipasang ke Home Screen sebagai PWA
 - Google Sheets menjadi sumber data transaksi utama; cache browser hanya membantu tampilan dan ketahanan sementara
 
@@ -41,6 +42,7 @@ Versi produksi tersedia di [mimilili.vercel.app](https://mimilili.vercel.app). A
 ## Panduan backend
 
 - [Pembayaran Hutang](docs/google-apps-script-hutang.md)
+- [Pelunasan Hutang](docs/google-apps-script-debt-settlement.md)
 - [Pembatalan transaksi](docs/google-apps-script-cancellation.md)
 
 ## Catatan penting
@@ -52,3 +54,9 @@ Semua kasir menggunakan backend Google Apps Script dan Google Sheets yang sama. 
 Saat `Cash` dipilih, kasir wajib memasukkan nominal uang yang diterima. Aplikasi langsung menampilkan apakah uang masih kurang, pas, atau menghasilkan kembalian. Tombol **Bayar & buat nomor antrean** hanya aktif ketika nominal sudah mencukupi.
 
 Transaksi disimpan ketika tombol pembayaran ditekan. Setelah penyimpanan berhasil, dialog menampilkan nomor antrean, uang diterima, dan nominal kembalian. Tombol **OK, pesanan berikutnya** hanya menutup dialog dan menyiapkan transaksi baru. Nominal tunai dan kembalian tidak ditambahkan ke Google Sheets.
+
+## Alur pelunasan Hutang
+
+Transaksi Hutang aktif yang belum lunas menampilkan tombol **Lunasi hutang** di Riwayat. Setelah kasir mengonfirmasi, seluruh nilai transaksi ditandai `Lunas`; tidak ada input nominal, cicilan, atau metode pembayaran pelunasan. Metode pembayaran asli tetap `Hutang` dan omzet tidak berubah, sedangkan metrik **Hutang belum lunas** tidak lagi memasukkan transaksi yang sudah lunas maupun dibatalkan.
+
+Frontend memerlukan action Apps Script `settleDebt` serta kolom N `Status Hutang` dan O `Waktu Pelunasan`. Terapkan [panduan backend pelunasan Hutang](docs/google-apps-script-debt-settlement.md) dan deploy versi Apps Script baru sebelum merilis frontend ini. Dokumentasi ini tidak menyatakan bahwa deployment produksi sudah diperbarui.
