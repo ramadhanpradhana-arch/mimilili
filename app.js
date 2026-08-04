@@ -10,11 +10,13 @@ let reportPeriod = 'day';
 let bestSellersExpanded = false;
 let lastOrder = null;
 let debtNoteTouched = false;
+let cashReceived = '';
 let checkoutInProgress = false;
 let cancellationOrderId = '';
 let cancellationInProgress = false;
 
 const {
+  cashPaymentDetails,
   validateCheckout,
   buildOrderPayload,
   checkoutDisabled,
@@ -137,6 +139,8 @@ function renderCart() {
   const total = items.reduce((sum, item) => sum + item.subtotal, 0);
   const debtInput = $('debt-note');
   const isDebt = selectedPayment === 'Hutang';
+  const isCash = selectedPayment === 'Cash';
+  const cash = cashPaymentDetails(total, cashReceived);
   const debtInvalid = isDebt && !debtInput.value.trim();
   $('cart-items').innerHTML = items.map((item) => `<div class="cart-item"><div><div class="cart-item-name">${item.name}</div><div class="cart-item-price">${rupiah(item.price)} · ${rupiah(item.subtotal)}</div></div><div class="qty-controls"><button data-qty="${item.id}" data-delta="-1">−</button><strong>${item.qty}</strong><button data-qty="${item.id}" data-delta="1">+</button></div></div>`).join('');
   $('cart-items').style.display = items.length ? 'grid' : 'none';
@@ -144,12 +148,15 @@ function renderCart() {
   $('cart-count').textContent = count;
   $('floating-cart-count').textContent = count;
   $('cart-total').textContent = rupiah(total);
+  $('cash-payment-field').hidden = !isCash;
+  $('cash-payment-result').textContent = cash.message;
+  $('cash-payment-result').className = `cash-payment-result ${cash.status}`;
   $('debt-note-field').hidden = !isDebt;
   debtInput.required = isDebt;
   debtInput.setAttribute('aria-invalid', String(debtNoteTouched && debtInvalid));
   $('debt-note-error').hidden = !(debtNoteTouched && debtInvalid);
   $('debt-note-help').hidden = debtNoteTouched && debtInvalid;
-  $('checkout-btn').disabled = checkoutDisabled(items, selectedPayment, debtInput.value, checkoutInProgress);
+  $('checkout-btn').disabled = checkoutDisabled(items, selectedPayment, debtInput.value, checkoutInProgress, total, cashReceived);
   document.querySelectorAll('[data-qty]').forEach((button) => { button.onclick = () => changeQty(button.dataset.qty, Number(button.dataset.delta)); });
 }
 
@@ -159,17 +166,23 @@ function closeCart() { $('cart-drawer').classList.remove('open'); $('scrim').cla
 async function checkout() {
   if (checkoutInProgress) return;
   const items = cartDetails();
-  const validation = validateCheckout(items, selectedPayment, $('debt-note').value);
+  const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const validation = validateCheckout(items, selectedPayment, $('debt-note').value, total, cashReceived);
   if (!validation.valid) {
     if (selectedPayment === 'Hutang') {
       debtNoteTouched = true;
       renderCart();
       $('debt-note').focus();
     }
+    if (selectedPayment === 'Cash') {
+      renderCart();
+      $('cash-received').focus();
+    }
     showToast(validation.message);
     return;
   }
-  const orderPayload = buildOrderPayload(items, selectedPayment, $('debt-note').value);
+  const orderPayload = buildOrderPayload(items, selectedPayment, $('debt-note').value, total, cashReceived);
+  const cashSnapshot = cashPaymentDetails(total, cashReceived);
   const button = $('checkout-btn');
   checkoutInProgress = true;
   button.disabled = true;
@@ -184,6 +197,14 @@ async function checkout() {
     cart = {};
     $('debt-note').value = '';
     debtNoteTouched = false;
+    const isCashOrder = order.payment === 'Cash';
+    $('success-cash-details').hidden = !isCashOrder;
+    if (isCashOrder) {
+      $('success-cash-received').textContent = rupiah(cashSnapshot.received);
+      $('success-cash-change').textContent = rupiah(cashSnapshot.difference);
+    }
+    cashReceived = '';
+    $('cash-received').value = '';
     renderMenu(); renderCart(); renderOrders(); renderReports(); closeCart();
     $('success-queue').textContent = order.queue;
     $('success-total').textContent = `${rupiah(order.total)} · ${debtDetails(order).paymentLabel}`;
@@ -419,10 +440,19 @@ function init() {
   document.querySelectorAll('.payment-option').forEach((button) => { button.onclick = () => {
     selectedPayment = button.dataset.payment;
     debtNoteTouched = false;
+    if (selectedPayment !== 'Cash') {
+      cashReceived = '';
+      $('cash-received').value = '';
+    }
     document.querySelectorAll('.payment-option').forEach((item) => item.classList.toggle('active', item === button));
     renderCart();
     if (selectedPayment === 'Hutang') $('debt-note').focus();
+    if (selectedPayment === 'Cash' && cartDetails().length) $('cash-received').focus();
   }; });
+  $('cash-received').oninput = () => {
+    cashReceived = $('cash-received').value;
+    renderCart();
+  };
   $('debt-note').oninput = () => { debtNoteTouched = true; renderCart(); };
   $('debt-note').onblur = () => { debtNoteTouched = true; renderCart(); };
   document.querySelectorAll('#period-tabs button').forEach((button) => { button.onclick = () => { reportPeriod = button.dataset.period; bestSellersExpanded = false; document.querySelectorAll('#period-tabs button').forEach((item) => item.classList.toggle('active', item === button)); renderReports(); }; });
