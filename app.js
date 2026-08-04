@@ -14,6 +14,8 @@ let cashReceived = '';
 let checkoutInProgress = false;
 let cancellationOrderId = '';
 let cancellationInProgress = false;
+let settlementOrderId = '';
+let settlementInProgress = false;
 
 const {
   cashPaymentDetails,
@@ -27,6 +29,8 @@ const {
   buildCsvRows,
   escapeHtml,
   safeCsvCell,
+  canSettleDebt,
+  buildDebtSettlementPayload,
   validateCancellation,
   buildCancellationPayload,
   cancellationDetails,
@@ -319,11 +323,71 @@ async function submitCancellation() {
   }
 }
 
+function setSettlementError(message = '') {
+  const error = $('settle-debt-error');
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function openSettlementDialog(id) {
+  const order = state.orders.find((item) => item.id === id);
+  if (!canSettleDebt(order)) return showToast('Hutang ini tidak dapat dilunasi.');
+  settlementOrderId = order.id;
+  setSettlementError();
+  $('settle-debt-summary').textContent = `${order.queue} · ${order.debtNote || 'Tanpa catatan'} · ${rupiah(order.total)}`;
+  $('settle-debt-dialog').showModal();
+}
+
+function closeSettlementDialog() {
+  if (settlementInProgress) return;
+  settlementOrderId = '';
+  setSettlementError();
+  $('settle-debt-dialog').close();
+}
+
+async function submitDebtSettlement() {
+  if (settlementInProgress) return;
+  let body;
+  try {
+    body = buildDebtSettlementPayload(settlementOrderId);
+  } catch (error) {
+    setSettlementError(error.message);
+    return;
+  }
+
+  settlementInProgress = true;
+  const submitButton = $('settle-debt-submit-btn');
+  submitButton.disabled = true;
+  submitButton.textContent = 'Menyimpan…';
+  setSettlementError();
+  try {
+    const result = await api('settleDebt', { method: 'POST', body });
+    if (!result.order || result.order.id !== settlementOrderId || result.order.debtStatus !== 'paid') {
+      throw new Error('Respons pelunasan dari server tidak valid.');
+    }
+    const orderIndex = state.orders.findIndex((item) => item.id === settlementOrderId);
+    if (orderIndex >= 0) state.orders[orderIndex] = result.order;
+    else state.orders.unshift(result.order);
+    saveCache();
+    settlementOrderId = '';
+    $('settle-debt-dialog').close();
+    renderOrders();
+    renderReports();
+    showToast('Hutang berhasil ditandai lunas.');
+  } catch (error) {
+    setSettlementError(error.message);
+  } finally {
+    settlementInProgress = false;
+    submitButton.disabled = false;
+    submitButton.textContent = 'Ya, tandai lunas';
+  }
+}
+
 function renderOrders() {
   const orders = state.orders.filter((order) => order.dateKey === dateKey() && order.status !== 'cancelled');
   $('orders-board').innerHTML = orders.length ? orders.map((order) => {
     const debt = debtDetails(order);
-    const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
+    const debtMarkup = debt.isDebt ? `<div class="debt-info ${debt.isPaid ? 'paid' : ''}"><span class="debt-badge ${debt.isPaid ? 'paid' : ''}">${escapeHtml(debt.statusLabel)}</span><p class="debt-note">${escapeHtml(debt.note)}</p>${debt.settledAt ? `<time class="debt-settled-at" datetime="${escapeHtml(debt.settledAt)}">Lunas ${new Date(debt.settledAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}</div>` : '';
     return `<article class="order-card ${order.status === 'done' ? 'completed' : ''}">
       <div class="order-queue">${order.queue}</div><div><div class="order-meta"><span>${new Date(order.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${debt.paymentLabel}</span><span class="status-pill ${order.status}">${statusLabel(order.status)}</span></div>
       <strong>${rupiah(order.total)}</strong>${debtMarkup}<div class="order-items">${order.items.map((item) => `<span>${item.qty}× ${item.name}</span>`).join('')}</div>
@@ -366,13 +430,18 @@ function renderReports() {
   $('transactions-list').innerHTML = orders.length ? orders.map((order) => {
     const debt = debtDetails(order);
     const cancellation = cancellationDetails(order);
-    const debtMarkup = debt.isDebt ? `<div class="debt-info"><span class="debt-badge">Belum lunas</span><p class="debt-note">${escapeHtml(debt.note)}</p></div>` : '';
+    const debtMarkup = debt.isDebt ? `<div class="debt-info ${debt.isPaid ? 'paid' : ''}"><span class="debt-badge ${debt.isPaid ? 'paid' : ''}">${escapeHtml(debt.statusLabel)}</span><p class="debt-note">${escapeHtml(debt.note)}</p>${debt.settledAt ? `<time class="debt-settled-at" datetime="${escapeHtml(debt.settledAt)}">Lunas ${new Date(debt.settledAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}</div>` : '';
     const cancellationMarkup = cancellation.isCancelled ? `<div class="cancellation-info"><strong>${escapeHtml(cancellation.reason || 'Dibatalkan')}</strong>${cancellation.detail ? `<span>${escapeHtml(cancellation.detail)}</span>` : ''}${cancellation.cancelledAt ? `<time datetime="${escapeHtml(cancellation.cancelledAt)}">Dibatalkan ${new Date(cancellation.cancelledAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}</div>` : '';
-    const actionMarkup = canCancelOrder(order) ? `<div class="transaction-actions"><button class="transaction-cancel-button" data-cancel-id="${escapeHtml(order.id)}">Batalkan transaksi</button></div>` : '';
+    const settlementAction = canSettleDebt(order) ? `<button class="transaction-settle-button" data-settle-debt-id="${escapeHtml(order.id)}">Lunasi hutang</button>` : '';
+    const cancellationAction = canCancelOrder(order) ? `<button class="transaction-cancel-button" data-cancel-id="${escapeHtml(order.id)}">Batalkan transaksi</button>` : '';
+    const actionMarkup = settlementAction || cancellationAction ? `<div class="transaction-actions">${settlementAction}${cancellationAction}</div>` : '';
     return `<div class="transaction-row"><div><div class="transaction-heading"><strong>${escapeHtml(order.queue)} · ${escapeHtml(debt.paymentLabel)}</strong><span class="status-pill ${escapeHtml(order.status)}">${escapeHtml(statusLabel(order.status))}</span></div><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${Number(item.qty) || 0}× ${escapeHtml(item.name)}`).join(', ')}</div>${debtMarkup}${cancellationMarkup}${actionMarkup}</div>`;
   }).join('') : '<div class="empty-state">Belum ada transaksi pada periode ini.</div>';
   document.querySelectorAll('[data-cancel-id]').forEach((button) => {
     button.onclick = () => openCancelDialog(button.dataset.cancelId);
+  });
+  document.querySelectorAll('[data-settle-debt-id]').forEach((button) => {
+    button.onclick = () => openSettlementDialog(button.dataset.settleDebtId);
   });
 }
 
@@ -433,6 +502,10 @@ function init() {
   $('cancel-dialog-back-btn').onclick = closeCancelDialog;
   $('cancel-submit-btn').onclick = submitCancellation;
   $('cancel-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeCancelDialog(); });
+  $('settle-debt-close-btn').onclick = closeSettlementDialog;
+  $('settle-debt-back-btn').onclick = closeSettlementDialog;
+  $('settle-debt-submit-btn').onclick = submitDebtSettlement;
+  $('settle-debt-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeSettlementDialog(); });
   document.querySelectorAll('input[name="cancel-reason"]').forEach((input) => {
     input.onchange = () => { setCancellationError(); renderCancellationForm(); };
   });

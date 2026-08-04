@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -181,8 +181,24 @@
       <button id="cancel-submit-btn" class="danger-button" type="button" disabled>Ya, batalkan transaksi</button>
     </div>
   </dialog>
+  <dialog id="settle-debt-dialog" class="settle-debt-dialog" aria-labelledby="settle-debt-dialog-title">
+    <div class="settle-debt-dialog-head">
+      <div>
+        <p class="eyebrow">Riwayat transaksi</p>
+        <h2 id="settle-debt-dialog-title">Lunasi hutang?</h2>
+      </div>
+      <button id="settle-debt-close-btn" class="icon-button" type="button" aria-label="Tutup dialog">×</button>
+    </div>
+    <p id="settle-debt-summary" class="settle-debt-summary"></p>
+    <p class="muted">Seluruh nilai transaksi akan ditandai lunas. Nominal transaksi dan metode pembayaran awal tidak berubah.</p>
+    <p id="settle-debt-error" class="settle-debt-error" role="alert" hidden></p>
+    <div class="settle-debt-dialog-actions">
+      <button id="settle-debt-back-btn" class="secondary-button" type="button">Kembali</button>
+      <button id="settle-debt-submit-btn" class="settle-debt-confirm-button" type="button">Ya, tandai lunas</button>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="pos-core.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="pos-core.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

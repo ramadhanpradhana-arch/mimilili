@@ -67,6 +67,9 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .order-items { display: grid; gap: 4px; margin: 8px 0 13px; font-size: 14px; }
 .debt-info { margin: 9px 0 12px; padding: 10px 12px; border-radius: 13px; background: #fff8e8; border: 1px solid #f1d99f; }
 .debt-badge { display: inline-flex; align-items: center; gap: 5px; color: #8a5b00; font-size: 11px; font-weight: 900; letter-spacing: .02em; }
+.debt-info.paid { background: #effaf5; border-color: #b9e2cf; }
+.debt-badge.paid { color: var(--green); }
+.debt-settled-at { display: block; margin-top: 4px; color: #39725b; font-size: 11px; line-height: 1.4; }
 .debt-note { margin-top: 4px; color: #5f4a21; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .order-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .status-button { border: 0; border-radius: 12px; padding: 9px 12px; background: var(--coral-soft); color: var(--coral-dark); font-weight: 850; }
@@ -110,7 +113,9 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .transaction-row .debt-info { grid-column: 1 / -1; margin: 2px 0 0; }
 .transaction-row .amount { grid-row: span 2; align-self: center; color: var(--coral-dark); font-weight: 900; }
 .transaction-heading { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.transaction-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 4px; }
+.transaction-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.transaction-settle-button { border: 1px solid #9fd6bd; border-radius: 11px; padding: 8px 11px; background: #f1fbf6; color: #16734d; font-size: 12px; font-weight: 850; }
+.transaction-settle-button:hover { background: #e3f7ed; }
 .transaction-cancel-button { border: 1px solid #f1b9b4; border-radius: 11px; padding: 8px 11px; background: #fff9f8; color: #a4362b; font-size: 12px; font-weight: 850; }
 .transaction-cancel-button:hover { background: #fff0ee; }
 .cancellation-info { grid-column: 1 / -1; border-left: 3px solid #d85b50; border-radius: 0 12px 12px 0; padding: 9px 11px; background: #fff7f6; color: #74352f; font-size: 12px; line-height: 1.45; }
@@ -215,6 +220,16 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .cancel-dialog-actions { display: grid; grid-template-columns: .8fr 1.4fr; gap: 8px; margin-top: 18px; }
 .cancel-dialog-actions .danger-button { padding: 14px; }
 .cancel-dialog-actions .danger-button:disabled { opacity: .48; cursor: not-allowed; }
+
+.settle-debt-dialog { width: min(470px, calc(100% - 24px)); border: 0; border-radius: 26px; padding: 22px; background: var(--paper); box-shadow: 0 32px 90px rgba(28,20,17,.28); }
+.settle-debt-dialog::backdrop { background: rgba(27,21,18,.56); backdrop-filter: blur(5px); }
+.settle-debt-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.settle-debt-summary { margin: 14px 0 12px; padding: 14px; border: 1px solid #b9e2cf; border-radius: 14px; background: #effaf5; color: #245a43; font-size: 14px; font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
+.settle-debt-error { margin-top: 12px; border-radius: 11px; padding: 9px 11px; background: #fff0ee; color: #a4362b; font-size: 12px; line-height: 1.4; }
+.settle-debt-error[hidden] { display: none; }
+.settle-debt-dialog-actions { display: grid; grid-template-columns: .8fr 1.4fr; gap: 8px; margin-top: 18px; }
+.settle-debt-confirm-button { border: 0; border-radius: 14px; padding: 14px; background: var(--green); color: white; font-weight: 900; box-shadow: 0 11px 24px rgba(23,137,90,.2); }
+.settle-debt-confirm-button:disabled { background: #aebdb6; box-shadow: none; cursor: not-allowed; }
 
 .toast { position: fixed; z-index: 70; left: 50%; bottom: 104px; transform: translate(-50%, 20px); background: var(--ink); color: white; padding: 11px 15px; border-radius: 13px; opacity: 0; pointer-events: none; transition: .2s; box-shadow: var(--shadow); font-size: 13px; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
