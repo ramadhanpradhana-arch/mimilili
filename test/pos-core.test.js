@@ -182,6 +182,47 @@ test('paid Hutang remains revenue but leaves outstanding debt', () => {
   });
 });
 
+test('payment method summary counts transactions and totals for supported methods', () => {
+  const orders = [
+    { payment: 'Cash', status: 'done', total: 12000 },
+    { payment: 'Cash', status: 'waiting', total: 8000 },
+    { payment: 'QRIS', status: 'processing', total: 15000 },
+    { payment: 'Pintro', status: 'done', total: 9000 }
+  ];
+
+  assert.deepEqual(core.calculatePaymentMethodSummary(orders), {
+    Cash: { transactionCount: 2, totalAmount: 20000 },
+    QRIS: { transactionCount: 1, totalAmount: 15000 },
+    Pintro: { transactionCount: 1, totalAmount: 9000 }
+  });
+});
+
+test('payment method summary excludes cancelled and unsupported methods', () => {
+  const orders = [
+    { payment: 'Cash', status: 'cancelled', total: 50000 },
+    { payment: 'Hutang', status: 'done', total: 18000 },
+    { payment: 'Transfer', status: 'done', total: 22000 }
+  ];
+
+  assert.deepEqual(core.calculatePaymentMethodSummary(orders), {
+    Cash: { transactionCount: 0, totalAmount: 0 },
+    QRIS: { transactionCount: 0, totalAmount: 0 },
+    Pintro: { transactionCount: 0, totalAmount: 0 }
+  });
+});
+
+test('payment method summary handles empty input and invalid totals safely', () => {
+  assert.deepEqual(core.calculatePaymentMethodSummary(null), {
+    Cash: { transactionCount: 0, totalAmount: 0 },
+    QRIS: { transactionCount: 0, totalAmount: 0 },
+    Pintro: { transactionCount: 0, totalAmount: 0 }
+  });
+
+  assert.deepEqual(core.calculatePaymentMethodSummary([
+    { payment: 'QRIS', status: 'done', total: 'tidak valid' }
+  ]).QRIS, { transactionCount: 1, totalAmount: 0 });
+});
+
 test('settlement payload trims and validates the transaction ID', () => {
   assert.deepEqual(core.buildDebtSettlementPayload(' TRX-1 '), { id: 'TRX-1' });
   assert.throws(() => core.buildDebtSettlementPayload('   '), /ID transaksi tidak valid/);

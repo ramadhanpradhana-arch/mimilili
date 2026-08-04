@@ -106,6 +106,25 @@
     };
   }
 
+  function calculatePaymentMethodSummary(orders) {
+    const summary = {
+      Cash: { transactionCount: 0, totalAmount: 0 },
+      QRIS: { transactionCount: 0, totalAmount: 0 },
+      Pintro: { transactionCount: 0, totalAmount: 0 }
+    };
+
+    (Array.isArray(orders) ? orders : [])
+      .filter((order) => order && order.status !== 'cancelled' && Object.hasOwn(summary, order.payment))
+      .forEach((order) => {
+        const method = summary[order.payment];
+        const total = Number(order.total);
+        method.transactionCount += 1;
+        method.totalAmount += Number.isFinite(total) ? total : 0;
+      });
+
+    return summary;
+  }
+
   function rankBestSellers(orders) {
     const products = new Map();
     (Array.isArray(orders) ? orders : [])
@@ -225,6 +244,7 @@
     canSettleDebt,
     buildDebtSettlementPayload,
     calculateReportMetrics,
+    calculatePaymentMethodSummary,
     rankBestSellers,
     bestSellerView,
     buildCsvRows,
