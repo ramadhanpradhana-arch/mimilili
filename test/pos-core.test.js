@@ -11,11 +11,50 @@ test('Hutang rejects a whitespace-only debt note', () => {
   });
 });
 
-test('a non-empty cart with Cash is valid without a debt note', () => {
-  assert.deepEqual(core.validateCheckout([{ id: 'M01', qty: 1 }], 'Cash', ''), {
+test('a non-empty cart with Cash is valid when received money covers the total', () => {
+  assert.deepEqual(core.validateCheckout([{ id: 'M01', qty: 1 }], 'Cash', '', 24000, 24000), {
     valid: true,
     message: ''
   });
+});
+
+test('cash payment details cover empty, short, exact, and change amounts', () => {
+  assert.deepEqual(core.cashPaymentDetails(24000, ''), {
+    status: 'empty', received: 0, difference: 0, valid: false,
+    message: 'Masukkan uang diterima.'
+  });
+  assert.deepEqual(core.cashPaymentDetails(24000, 20000), {
+    status: 'short', received: 20000, difference: 4000, valid: false,
+    message: 'Masih kurang Rp4.000'
+  });
+  assert.deepEqual(core.cashPaymentDetails(24000, 24000), {
+    status: 'exact', received: 24000, difference: 0, valid: true,
+    message: 'Uang pas'
+  });
+  assert.deepEqual(core.cashPaymentDetails(24000, 30000), {
+    status: 'change', received: 30000, difference: 6000, valid: true,
+    message: 'Kembalian Rp6.000'
+  });
+});
+
+test('cash payment rejects zero, negative, fractional, and non-numeric values', () => {
+  for (const value of [0, -1000, 24000.5, 'abc']) {
+    assert.equal(core.cashPaymentDetails(24000, value).valid, false);
+  }
+});
+
+test('Cash checkout requires sufficient received money', () => {
+  const items = [{ id: 'M01', qty: 1 }];
+  assert.equal(core.validateCheckout(items, 'Cash', '', 24000, '').valid, false);
+  assert.equal(core.validateCheckout(items, 'Cash', '', 24000, 20000).valid, false);
+  assert.equal(core.validateCheckout(items, 'Cash', '', 24000, 24000).valid, true);
+  assert.equal(core.validateCheckout(items, 'Cash', '', 24000, 30000).valid, true);
+});
+
+test('non-Cash checkout ignores received money', () => {
+  const items = [{ id: 'M01', qty: 1 }];
+  assert.equal(core.validateCheckout(items, 'QRIS', '', 24000, '').valid, true);
+  assert.equal(core.validateCheckout(items, 'Pintro', '', 24000, '').valid, true);
 });
 
 test('Hutang payload contains a trimmed debt note', () => {

@@ -12,18 +12,44 @@
     return payment === 'Hutang' ? String(debtNote || '').trim().slice(0, 250) : '';
   }
 
-  function validateCheckout(items, payment, debtNote) {
+  function formatRupiahNumber(value) {
+    return `Rp${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value)}`;
+  }
+
+  function cashPaymentDetails(total, received) {
+    const normalizedTotal = Number(total);
+    const raw = String(received == null ? '' : received).trim();
+    const amount = Number(raw);
+    if (!raw || !Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0 || !Number.isFinite(normalizedTotal) || normalizedTotal < 0) {
+      return { status: 'empty', received: 0, difference: 0, valid: false, message: 'Masukkan uang diterima.' };
+    }
+    const delta = amount - normalizedTotal;
+    if (delta < 0) {
+      const shortage = Math.abs(delta);
+      return { status: 'short', received: amount, difference: shortage, valid: false, message: `Masih kurang ${formatRupiahNumber(shortage)}` };
+    }
+    if (delta === 0) {
+      return { status: 'exact', received: amount, difference: 0, valid: true, message: 'Uang pas' };
+    }
+    return { status: 'change', received: amount, difference: delta, valid: true, message: `Kembalian ${formatRupiahNumber(delta)}` };
+  }
+
+  function validateCheckout(items, payment, debtNote, total, cashReceived) {
     if (!Array.isArray(items) || !items.length) {
       return { valid: false, message: 'Pesanan masih kosong.' };
     }
     if (payment === 'Hutang' && !normalizeDebtNote(payment, debtNote)) {
       return { valid: false, message: 'Catatan hutang wajib diisi.' };
     }
+    if (payment === 'Cash') {
+      const cash = cashPaymentDetails(total, cashReceived);
+      if (!cash.valid) return { valid: false, message: cash.message };
+    }
     return { valid: true, message: '' };
   }
 
-  function buildOrderPayload(items, payment, debtNote) {
-    const validation = validateCheckout(items, payment, debtNote);
+  function buildOrderPayload(items, payment, debtNote, total, cashReceived) {
+    const validation = validateCheckout(items, payment, debtNote, total, cashReceived);
     if (!validation.valid) throw new Error(validation.message);
     return {
       payment,
@@ -32,8 +58,8 @@
     };
   }
 
-  function checkoutDisabled(items, payment, debtNote, checkoutInProgress) {
-    return Boolean(checkoutInProgress) || !validateCheckout(items, payment, debtNote).valid;
+  function checkoutDisabled(items, payment, debtNote, checkoutInProgress, total, cashReceived) {
+    return Boolean(checkoutInProgress) || !validateCheckout(items, payment, debtNote, total, cashReceived).valid;
   }
 
   function debtDetails(order) {
@@ -175,6 +201,7 @@
   }
 
   return {
+    cashPaymentDetails,
     validateCheckout,
     buildOrderPayload,
     checkoutDisabled,
