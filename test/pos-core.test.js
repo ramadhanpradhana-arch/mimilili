@@ -4,6 +4,140 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../pos-core');
 
+const comboFixture = {
+  id: 'C01',
+  name: 'Chicken Rice Combo',
+  price: 30000,
+  category: 'Combo',
+  groups: [
+    {
+      id: 'main', name: 'Makanan', type: 'required', min: 1, max: 1,
+      options: [{ id: 'M01', name: 'Chicken Rice Karaage', qty: 1 }]
+    },
+    {
+      id: 'drink', name: 'Pilih minuman', type: 'choice', min: 1, max: 1,
+      options: [
+        { id: 'M07', name: 'Peach tea jelly', qty: 1 },
+        { id: 'M08', name: 'Strawberry tea jelly', qty: 1 },
+        { id: 'M18', name: 'Milk Chocolate', qty: 1 }
+      ]
+    }
+  ]
+};
+
+test('combo selection requires exactly one valid drink', () => {
+  assert.equal(core.validateComboSelections(comboFixture, {}).valid, false);
+  assert.equal(core.validateComboSelections(comboFixture, { drink: ['M08'] }).valid, true);
+  assert.equal(core.validateComboSelections(comboFixture, { drink: ['M08', 'M18'] }).valid, false);
+  assert.equal(core.validateComboSelections(comboFixture, { drink: ['M99'] }).valid, false);
+});
+
+test('combo cart key is stable across group and option order', () => {
+  assert.equal(
+    core.comboCartKey('C01', { sauce: ['M02', 'M01'], drink: ['M08'] }),
+    core.comboCartKey('C01', { drink: ['M08'], sauce: ['M01', 'M02'] })
+  );
+  assert.equal(core.comboCartKey('C01', { drink: ['M08'] }), 'combo:C01:drink=M08');
+});
+
+test('cart merges identical lines but keeps different combo choices separate', () => {
+  const original = [];
+  const withMenu = core.addCartLine(original, { type: 'standalone', id: 'M07', qty: 1 });
+  const withTwoMenus = core.addCartLine(withMenu, { type: 'standalone', id: 'M07', qty: 1 });
+  const withStrawberry = core.addCartLine(withTwoMenus, {
+    type: 'combo', comboId: 'C01', qty: 1, selections: { drink: ['M08'] }
+  });
+  const complete = core.addCartLine(withStrawberry, {
+    type: 'combo', comboId: 'C01', qty: 1, selections: { drink: ['M18'] }
+  });
+
+  assert.deepEqual(original, []);
+  assert.deepEqual(complete, [
+    { key: 'menu:M07', type: 'standalone', id: 'M07', qty: 2 },
+    {
+      key: 'combo:C01:drink=M08', type: 'combo', comboId: 'C01', qty: 1,
+      selections: { drink: ['M08'] }
+    },
+    {
+      key: 'combo:C01:drink=M18', type: 'combo', comboId: 'C01', qty: 1,
+      selections: { drink: ['M18'] }
+    }
+  ]);
+});
+
+test('cart quantity updates immutably and removes zero-quantity lines', () => {
+  const cart = [
+    { key: 'menu:M07', type: 'standalone', id: 'M07', qty: 2 },
+    {
+      key: 'combo:C01:drink=M08', type: 'combo', comboId: 'C01', qty: 1,
+      selections: { drink: ['M08'] }
+    }
+  ];
+
+  const reduced = core.changeCartLineQty(cart, 'menu:M07', -1);
+  const removed = core.changeCartLineQty(reduced, 'combo:C01:drink=M08', -1);
+
+  assert.equal(cart[0].qty, 2);
+  assert.deepEqual(removed, [
+    { key: 'menu:M07', type: 'standalone', id: 'M07', qty: 1 }
+  ]);
+});
+
+test('resolved cart details expose required and selected combo components', () => {
+  const menu = [
+    { id: 'M01', name: 'Chicken Rice Karaage', price: 22000, category: 'Makanan' },
+    { id: 'M07', name: 'Peach tea jelly', price: 10000, category: 'Minuman' },
+    { id: 'M08', name: 'Strawberry tea jelly', price: 10000, category: 'Minuman' },
+    { id: 'M18', name: 'Milk Chocolate', price: 10000, category: 'Minuman' }
+  ];
+  const cart = [
+    { key: 'menu:M07', type: 'standalone', id: 'M07', qty: 2 },
+    {
+      key: 'combo:C01:drink=M08', type: 'combo', comboId: 'C01', qty: 1,
+      selections: { drink: ['M08'] }
+    }
+  ];
+
+  assert.deepEqual(core.resolveCartDetails(cart, menu, [comboFixture]), [
+    {
+      key: 'menu:M07', type: 'standalone', id: 'M07', name: 'Peach tea jelly',
+      price: 10000, category: 'Minuman', qty: 2, subtotal: 20000
+    },
+    {
+      key: 'combo:C01:drink=M08', type: 'combo', comboId: 'C01',
+      name: 'Chicken Rice Combo', price: 30000, category: 'Combo', qty: 1,
+      subtotal: 30000, selections: { drink: ['M08'] },
+      components: [
+        { id: 'M01', name: 'Chicken Rice Karaage', qty: 1 },
+        { id: 'M08', name: 'Strawberry tea jelly', qty: 1 }
+      ]
+    }
+  ]);
+});
+
+test('checkout payload contains only server-verifiable cart identifiers', () => {
+  const items = [
+    {
+      key: 'menu:M07', type: 'standalone', id: 'M07', name: 'Peach tea jelly',
+      price: 10000, category: 'Minuman', qty: 2, subtotal: 20000
+    },
+    {
+      key: 'combo:C01:drink=M08', type: 'combo', comboId: 'C01',
+      name: 'Chicken Rice Combo', price: 30000, category: 'Combo', qty: 1,
+      subtotal: 30000, selections: { drink: ['M08'] }, components: []
+    }
+  ];
+
+  assert.deepEqual(core.buildOrderPayload(items, 'QRIS', '', 50000), {
+    payment: 'QRIS',
+    debtNote: '',
+    items: [
+      { type: 'standalone', id: 'M07', qty: 2 },
+      { type: 'combo', comboId: 'C01', qty: 1, selections: { drink: ['M08'] } }
+    ]
+  });
+});
+
 test('Hutang rejects a whitespace-only debt note', () => {
   assert.deepEqual(core.validateCheckout([{ id: 'M01', qty: 1 }], 'Hutang', '   '), {
     valid: false,
@@ -61,7 +195,7 @@ test('Hutang payload contains a trimmed debt note', () => {
   assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 2 }], 'Hutang', '  Budi - 7A  '), {
     payment: 'Hutang',
     debtNote: 'Budi - 7A',
-    items: [{ id: 'M01', qty: 2 }]
+    items: [{ type: 'standalone', id: 'M01', qty: 2 }]
   });
 });
 
@@ -69,7 +203,7 @@ test('non-Hutang payload clears any stale debt note', () => {
   assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 1 }], 'Pintro', 'Budi - 7A'), {
     payment: 'Pintro',
     debtNote: '',
-    items: [{ id: 'M01', qty: 1 }]
+    items: [{ type: 'standalone', id: 'M01', qty: 1 }]
   });
 });
 
@@ -77,7 +211,7 @@ test('QRIS remains valid without a debt note', () => {
   assert.deepEqual(core.buildOrderPayload([{ id: 'M01', qty: 1 }], 'QRIS', ''), {
     payment: 'QRIS',
     debtNote: '',
-    items: [{ id: 'M01', qty: 1 }]
+    items: [{ type: 'standalone', id: 'M01', qty: 1 }]
   });
 });
 
@@ -166,6 +300,23 @@ test('report metrics include Hutang in revenue and outstanding debt', () => {
   });
 });
 
+test('report metrics exclude combo children from sold-item count', () => {
+  assert.deepEqual(core.calculateReportMetrics([{
+    payment: 'Cash', total: 30000, totalHpp: 14117, status: 'done',
+    items: [
+      { type: 'combo_parent', qty: 1 },
+      { type: 'combo_child', qty: 1 },
+      { type: 'combo_child', qty: 1 }
+    ]
+  }]), {
+    revenue: 30000,
+    orderCount: 1,
+    itemCount: 1,
+    average: 30000,
+    debtTotal: 0
+  });
+});
+
 test('paid Hutang remains revenue but leaves outstanding debt', () => {
   const metrics = core.calculateReportMetrics([
     { payment: 'Hutang', debtStatus: 'unpaid', total: 20000, status: 'done', items: [{ qty: 2 }] },
@@ -243,10 +394,35 @@ test('CSV rows include unpaid status and debt note only for Hutang', () => {
   ], (value) => value, (value) => ({ waiting: 'Menunggu', done: 'Selesai' }[value]));
 
   assert.deepEqual(rows, [
-    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jumlah Item', 'Total', 'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan', 'Waktu Pelunasan'],
-    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 2, 20000, '', '', '', ''],
-    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 1, 15000, '', '', '', '']
+    ['ID Transaksi', 'Nomor Antrean', 'Tanggal', 'Metode Bayar', 'Status Hutang', 'Catatan Hutang', 'Status Pesanan', 'Menu', 'Jenis Penjualan', 'Komponen Combo', 'Jumlah Item', 'Total', 'Total HPP', 'Alasan Pembatalan', 'Detail Pembatalan', 'Waktu Pembatalan', 'Waktu Pelunasan'],
+    ['TRX-1', 'A001', '2026-08-02T10:00:00.000Z', 'Hutang', 'Belum lunas', 'Budi - 7A', 'Menunggu', '2x Peach Tea', 'standalone', '', 2, 20000, 0, '', '', '', ''],
+    ['TRX-2', 'A002', '2026-08-02T10:05:00.000Z', 'Pintro', '', '', 'Selesai', '1x Ramen', 'standalone', '', 1, 15000, 0, '', '', '', '']
   ]);
+});
+
+test('combo reporting ranks parent revenue and exports selected child HPP', () => {
+  const comboItem = {
+    type: 'combo', id: 'C01', comboId: 'C01', name: 'Chicken Rice Combo',
+    price: 30000, qty: 1, subtotal: 30000, hpp: 14117,
+    components: [
+      { type: 'combo_child', id: 'M01', name: 'Chicken Rice Karaage', qty: 1, subtotal: 0, hpp: 9558 },
+      { type: 'combo_child', id: 'M08', name: 'Strawberry tea jelly', qty: 1, subtotal: 0, hpp: 4559 }
+    ]
+  };
+  const orders = [{
+    id: 'TRX-C1', queue: 'A010', createdAt: '2026-08-09T10:00:00.000Z',
+    payment: 'Cash', status: 'done', total: 30000, totalHpp: 14117,
+    items: [comboItem]
+  }];
+
+  assert.deepEqual(core.rankBestSellers(orders), [
+    { id: 'C01', name: 'Chicken Rice Combo', qty: 1, revenue: 30000 }
+  ]);
+  const rows = core.buildCsvRows(orders, (value) => value, (value) => value);
+  assert.equal(rows[1][7], '1x Chicken Rice Combo');
+  assert.equal(rows[1][8], 'combo');
+  assert.equal(rows[1][9], 'Chicken Rice Karaage + Strawberry tea jelly');
+  assert.equal(rows[1][12], 14117);
 });
 
 test('CSV exports paid debt status and settlement time', () => {

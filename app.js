@@ -1,9 +1,11 @@
 'use strict';
 
-const CACHE_KEY = 'mimilili-cloud-cache-v3';
+const CACHE_KEY = 'mimilili-cloud-cache-v4';
 let MENU = [];
+let COMBOS = [];
 let state = loadCache();
-let cart = {};
+let cart = [];
+let activeComboId = '';
 let selectedCategory = 'Semua';
 let selectedPayment = 'Cash';
 let reportPeriod = 'day';
@@ -20,6 +22,10 @@ let settlementInProgress = false;
 
 const {
   cashPaymentDetails,
+  validateComboSelections,
+  addCartLine,
+  changeCartLineQty,
+  resolveCartDetails,
   validateCheckout,
   buildOrderPayload,
   checkoutDisabled,
@@ -51,14 +57,15 @@ const dateKey = (date = new Date()) => {
 function loadCache() {
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_KEY));
-    return cached && Array.isArray(cached.orders) ? cached : { orders: [], menu: [] };
+    return cached && Array.isArray(cached.orders) ? cached : { orders: [], menu: [], combos: [] };
   } catch {
-    return { orders: [], menu: [] };
+    return { orders: [], menu: [], combos: [] };
   }
 }
 
 function saveCache() {
   state.menu = MENU;
+  state.combos = COMBOS;
   localStorage.setItem(CACHE_KEY, JSON.stringify(state));
 }
 
@@ -97,13 +104,14 @@ function setConnection(status, detail) {
 }
 
 function menuEmoji(category, name) {
+  if (category === 'Combo') return '🎁';
   if (/tea/i.test(name)) return '🧋';
   if (/brownie|cookie/i.test(name)) return '🍪';
   return { Makanan: '🍚', Snack: '🥟', Minuman: '🥤' }[category] || '🍽️';
 }
 
 function renderCategories() {
-  const categories = ['Semua', ...new Set(MENU.map((item) => item.category))];
+  const categories = ['Semua', ...new Set([...MENU, ...COMBOS].map((item) => item.category))];
   $('category-tabs').innerHTML = categories.map((category) => `<button class="${category === selectedCategory ? 'active' : ''}" data-category="${category}">${category}</button>`).join('');
   document.querySelectorAll('[data-category]').forEach((button) => {
     button.onclick = () => { selectedCategory = button.dataset.category; renderCategories(); renderMenu(); };
@@ -111,30 +119,35 @@ function renderCategories() {
 }
 
 function renderMenu() {
-  if (!MENU.length) {
+  const catalog = [
+    ...MENU.map((item) => ({ ...item, type: 'standalone' })),
+    ...COMBOS.map((item) => ({ ...item, type: 'combo' }))
+  ];
+  if (!catalog.length) {
     $('menu-grid').innerHTML = '<div class="empty-state"><strong>Menu belum tersedia</strong><p>Periksa koneksi Google Sheet.</p></div>';
     return;
   }
-  const products = selectedCategory === 'Semua' ? MENU : MENU.filter((item) => item.category === selectedCategory);
+  const products = selectedCategory === 'Semua' ? catalog : catalog.filter((item) => item.category === selectedCategory);
   $('menu-grid').innerHTML = products.map((item) => {
-    const qty = cart[item.id] || 0;
-    return `<button class="menu-card ${qty ? 'in-cart' : ''}" data-add="${item.id}">
+    const qty = cart.filter((line) => item.type === 'combo' ? line.comboId === item.id : line.id === item.id).reduce((sum, line) => sum + line.qty, 0);
+    const action = item.type === 'combo' ? `data-open-combo="${escapeHtml(item.id)}"` : `data-add-menu="${escapeHtml(item.id)}"`;
+    return `<button class="menu-card ${item.type === 'combo' ? 'combo-card' : ''} ${qty ? 'in-cart' : ''}" ${action}>
       ${qty ? `<span class="qty-badge">${qty}</span>` : ''}
-      <div><div class="menu-emoji">${menuEmoji(item.category, item.name)}</div><h3>${item.name}</h3><span class="category">${item.category}</span></div>
-      <span class="price">${rupiah(item.price)}</span></button>`;
+      <div><div class="menu-emoji">${menuEmoji(item.category, item.name)}</div><h3>${escapeHtml(item.name)}</h3><span class="category">${escapeHtml(item.category)}</span></div>
+      <span class="price">${rupiah(item.price)}</span>${item.type === 'combo' ? '<small class="combo-card-hint">Pilih isi →</small>' : ''}</button>`;
   }).join('');
-  document.querySelectorAll('[data-add]').forEach((button) => {
-    button.onclick = () => { cart[button.dataset.add] = (cart[button.dataset.add] || 0) + 1; renderMenu(); renderCart(); if (navigator.vibrate) navigator.vibrate(25); };
+  document.querySelectorAll('[data-add-menu]').forEach((button) => {
+    button.onclick = () => { cart = addCartLine(cart, { type: 'standalone', id: button.dataset.addMenu, qty: 1 }); renderMenu(); renderCart(); if (navigator.vibrate) navigator.vibrate(25); };
   });
+  document.querySelectorAll('[data-open-combo]').forEach((button) => { button.onclick = () => openComboDialog(button.dataset.openCombo); });
 }
 
 function cartDetails() {
-  return MENU.filter((item) => cart[item.id]).map((item) => ({ ...item, qty: cart[item.id], subtotal: item.price * cart[item.id] }));
+  return resolveCartDetails(cart, MENU, COMBOS);
 }
 
-function changeQty(id, delta) {
-  cart[id] = Math.max(0, (cart[id] || 0) + delta);
-  if (!cart[id]) delete cart[id];
+function changeQty(key, delta) {
+  cart = changeCartLineQty(cart, key, delta);
   renderMenu();
   renderCart();
 }
@@ -148,7 +161,7 @@ function renderCart() {
   const isCash = selectedPayment === 'Cash';
   const cash = cashPaymentDetails(total, cashReceived);
   const debtInvalid = isDebt && !debtInput.value.trim();
-  $('cart-items').innerHTML = items.map((item) => `<div class="cart-item"><div><div class="cart-item-name">${item.name}</div><div class="cart-item-price">${rupiah(item.price)} · ${rupiah(item.subtotal)}</div></div><div class="qty-controls"><button data-qty="${item.id}" data-delta="-1">−</button><strong>${item.qty}</strong><button data-qty="${item.id}" data-delta="1">+</button></div></div>`).join('');
+  $('cart-items').innerHTML = items.map((item) => `<div class="cart-item"><div><div class="cart-item-name">${escapeHtml(item.name)}</div><div class="cart-item-price">${rupiah(item.price)} · ${rupiah(item.subtotal)}</div>${item.type === 'combo' ? `<div class="cart-child-list">${item.components.map((child) => `<span class="cart-child-item">↳ ${child.qty}× ${escapeHtml(child.name)}</span>`).join('')}</div>` : ''}</div><div class="qty-controls"><button data-cart-key="${escapeHtml(item.key)}" data-delta="-1">−</button><strong>${item.qty}</strong><button data-cart-key="${escapeHtml(item.key)}" data-delta="1">+</button></div></div>`).join('');
   $('cart-items').style.display = items.length ? 'grid' : 'none';
   $('cart-empty').style.display = items.length ? 'none' : 'grid';
   $('cart-count').textContent = count;
@@ -163,7 +176,63 @@ function renderCart() {
   $('debt-note-error').hidden = !(debtNoteTouched && debtInvalid);
   $('debt-note-help').hidden = debtNoteTouched && debtInvalid;
   $('checkout-btn').disabled = checkoutDisabled(items, selectedPayment, debtInput.value, checkoutInProgress, total, cashReceived);
-  document.querySelectorAll('[data-qty]').forEach((button) => { button.onclick = () => changeQty(button.dataset.qty, Number(button.dataset.delta)); });
+  document.querySelectorAll('[data-cart-key]').forEach((button) => { button.onclick = () => changeQty(button.dataset.cartKey, Number(button.dataset.delta)); });
+}
+
+function activeCombo() {
+  return COMBOS.find((combo) => combo.id === activeComboId);
+}
+
+function readComboSelections() {
+  const selections = {};
+  document.querySelectorAll('[data-combo-group]:checked').forEach((input) => {
+    if (!selections[input.dataset.comboGroup]) selections[input.dataset.comboGroup] = [];
+    selections[input.dataset.comboGroup].push(input.value);
+  });
+  return selections;
+}
+
+function renderComboValidation() {
+  const combo = activeCombo();
+  const validation = validateComboSelections(combo, readComboSelections());
+  $('combo-add-btn').disabled = !validation.valid;
+  $('combo-error').hidden = validation.valid;
+  $('combo-error').textContent = validation.valid ? '' : validation.message;
+}
+
+function openComboDialog(comboId) {
+  const combo = COMBOS.find((item) => item.id === comboId);
+  if (!combo) return showToast('Combo tidak ditemukan.');
+  activeComboId = combo.id;
+  $('combo-dialog-title').textContent = combo.name;
+  $('combo-dialog-price').textContent = rupiah(combo.price);
+  const required = combo.groups.filter((group) => group.type === 'required').flatMap((group) => group.options);
+  $('combo-required-items').innerHTML = required.map((item) => `<span>✓ ${item.qty}× ${escapeHtml(item.name)}</span>`).join('');
+  $('combo-choice-groups').innerHTML = combo.groups.filter((group) => group.type === 'choice').map((group) => {
+    const inputType = group.max === 1 ? 'radio' : 'checkbox';
+    return `<fieldset class="combo-group"><legend>${escapeHtml(group.name)}</legend><small>Pilih ${group.min}${group.max !== group.min ? `–${group.max}` : ''}</small><div class="combo-options">${group.options.map((option) => `<label class="combo-option"><input type="${inputType}" name="combo-${escapeHtml(group.id)}" value="${escapeHtml(option.id)}" data-combo-group="${escapeHtml(group.id)}"><span><strong>${escapeHtml(option.name)}</strong><small>${option.qty}× per combo</small></span></label>`).join('')}</div></fieldset>`;
+  }).join('');
+  document.querySelectorAll('[data-combo-group]').forEach((input) => { input.onchange = renderComboValidation; });
+  renderComboValidation();
+  $('combo-dialog').showModal();
+}
+
+function closeComboDialog() {
+  activeComboId = '';
+  $('combo-dialog').close();
+}
+
+function addActiveCombo() {
+  const combo = activeCombo();
+  const selections = readComboSelections();
+  const validation = validateComboSelections(combo, selections);
+  if (!validation.valid) return renderComboValidation();
+  cart = addCartLine(cart, { type: 'combo', comboId: combo.id, qty: 1, selections });
+  closeComboDialog();
+  renderMenu();
+  renderCart();
+  openCart();
+  if (navigator.vibrate) navigator.vibrate(25);
 }
 
 function openCart() { $('cart-drawer').classList.add('open'); $('scrim').classList.add('show'); }
@@ -200,7 +269,7 @@ async function checkout() {
     state.orders = [order, ...state.orders.filter((item) => item.id !== order.id)];
     saveCache();
     lastOrder = order;
-    cart = {};
+    cart = [];
     $('debt-note').value = '';
     debtNoteTouched = false;
     const isCashOrder = order.payment === 'Cash';
@@ -385,6 +454,24 @@ async function submitDebtSettlement() {
   }
 }
 
+function orderItemsMarkup(items) {
+  return (Array.isArray(items) ? items : []).map((item) => {
+    const children = item.type === 'combo' && Array.isArray(item.components)
+      ? `<span class="order-combo-children">${item.components.map((child) => `↳ ${Number(child.qty) || 0}× ${escapeHtml(child.name)}`).join(' · ')}</span>`
+      : '';
+    return `<span>${Number(item.qty) || 0}× ${escapeHtml(item.name)}</span>${children}`;
+  }).join('');
+}
+
+function orderItemsText(items) {
+  return (Array.isArray(items) ? items : []).map((item) => {
+    const children = item.type === 'combo' && Array.isArray(item.components)
+      ? ` [${item.components.map((child) => `${Number(child.qty) || 0}× ${escapeHtml(child.name)}`).join(' + ')}]`
+      : '';
+    return `${Number(item.qty) || 0}× ${escapeHtml(item.name)}${children}`;
+  }).join(', ');
+}
+
 function renderOrders() {
   const orders = state.orders.filter((order) => order.dateKey === dateKey() && order.status !== 'cancelled');
   $('orders-board').innerHTML = orders.length ? orders.map((order) => {
@@ -392,7 +479,7 @@ function renderOrders() {
     const debtMarkup = debt.isDebt ? `<div class="debt-info ${debt.isPaid ? 'paid' : ''}"><span class="debt-badge ${debt.isPaid ? 'paid' : ''}">${escapeHtml(debt.statusLabel)}</span><p class="debt-note">${escapeHtml(debt.note)}</p>${debt.settledAt ? `<time class="debt-settled-at" datetime="${escapeHtml(debt.settledAt)}">Lunas ${new Date(debt.settledAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</time>` : ''}</div>` : '';
     return `<article class="order-card ${order.status === 'done' ? 'completed' : ''}">
       <div class="order-queue">${order.queue}</div><div><div class="order-meta"><span>${new Date(order.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · ${debt.paymentLabel}</span><span class="status-pill ${order.status}">${statusLabel(order.status)}</span></div>
-      <strong>${rupiah(order.total)}</strong>${debtMarkup}<div class="order-items">${order.items.map((item) => `<span>${item.qty}× ${item.name}</span>`).join('')}</div>
+      <strong>${rupiah(order.total)}</strong>${debtMarkup}<div class="order-items">${orderItemsMarkup(order.items)}</div>
       <div class="order-actions">${order.status === 'waiting' ? `<button class="status-button" data-status-id="${order.id}" data-next-status="processing">Mulai diproses</button>` : ''}${order.status === 'processing' ? `<button class="status-button complete" data-status-id="${order.id}" data-next-status="done">Tandai selesai</button>` : ''}</div></div></article>`;
   }).join('') : '<div class="empty-state"><div class="empty-illustration">🛎️</div><strong>Belum ada antrean hari ini</strong><p>Pesanan yang dibayar akan muncul di sini.</p></div>';
   document.querySelectorAll('[data-status-id]').forEach((button) => { button.onclick = () => updateStatus(button.dataset.statusId, button.dataset.nextStatus); });
@@ -446,7 +533,7 @@ function renderReports() {
     const settlementAction = canSettleDebt(order) ? `<button class="transaction-settle-button" data-settle-debt-id="${escapeHtml(order.id)}">Lunasi hutang</button>` : '';
     const cancellationAction = canCancelOrder(order) ? `<button class="transaction-cancel-button" data-cancel-id="${escapeHtml(order.id)}">Batalkan transaksi</button>` : '';
     const actionMarkup = settlementAction || cancellationAction ? `<div class="transaction-actions">${settlementAction}${cancellationAction}</div>` : '';
-    return `<div class="transaction-row"><div><div class="transaction-heading"><strong>${escapeHtml(order.queue)} · ${escapeHtml(debt.paymentLabel)}</strong><span class="status-pill ${escapeHtml(order.status)}">${escapeHtml(statusLabel(order.status))}</span></div><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${order.items.map((item) => `${Number(item.qty) || 0}× ${escapeHtml(item.name)}`).join(', ')}</div>${debtMarkup}${cancellationMarkup}${actionMarkup}</div>`;
+    return `<div class="transaction-row"><div><div class="transaction-heading"><strong>${escapeHtml(order.queue)} · ${escapeHtml(debt.paymentLabel)}</strong><span class="status-pill ${escapeHtml(order.status)}">${escapeHtml(statusLabel(order.status))}</span></div><div class="time">${new Date(order.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><div class="amount">${rupiah(order.total)}</div><div class="detail">${orderItemsText(order.items)}</div>${debtMarkup}${cancellationMarkup}${actionMarkup}</div>`;
   }).join('') : '<div class="empty-state">Belum ada transaksi pada periode ini.</div>';
   document.querySelectorAll('[data-cancel-id]').forEach((button) => {
     button.onclick = () => openCancelDialog(button.dataset.cancelId);
@@ -475,6 +562,7 @@ async function syncAll(showMessage = true) {
   try {
     const [menuResult, ordersResult] = await Promise.all([api('menu'), api('orders', { params: { limit: 2000 } })]);
     MENU = menuResult.menu || [];
+    COMBOS = menuResult.combos || [];
     state.orders = ordersResult.orders || [];
     saveCache();
     renderCategories(); renderMenu(); renderOrders(); renderReports(); renderSettings();
@@ -482,6 +570,7 @@ async function syncAll(showMessage = true) {
     if (showMessage) showToast('Data tersinkron dari Google Sheet.');
   } catch (error) {
     MENU = state.menu || [];
+    COMBOS = state.combos || [];
     renderCategories(); renderMenu(); renderOrders(); renderReports(); renderSettings();
     setConnection('error', error.message);
     if (showMessage) showToast(error.message);
@@ -503,9 +592,14 @@ function initNavigation() {
 
 function init() {
   MENU = state.menu || [];
+  COMBOS = state.combos || [];
   $('today-chip').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
   renderCategories(); renderMenu(); renderCart(); renderOrders(); renderReports(); renderSettings(); initNavigation();
   $('floating-cart').onclick = openCart; $('close-cart-btn').onclick = closeCart; $('scrim').onclick = closeCart; $('checkout-btn').onclick = checkout;
+  $('combo-close-btn').onclick = closeComboDialog;
+  $('combo-cancel-btn').onclick = closeComboDialog;
+  $('combo-add-btn').onclick = addActiveCombo;
+  $('combo-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeComboDialog(); });
   $('new-order-btn').onclick = () => $('success-dialog').close(); $('print-ticket-btn').onclick = () => window.print(); $('export-btn').onclick = exportCsv;
   $('best-sellers-toggle').onclick = () => { bestSellersExpanded = !bestSellersExpanded; renderReports(); };
   document.querySelectorAll('[data-payment-report]').forEach((button) => {

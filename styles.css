@@ -51,6 +51,9 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .menu-card h3 { margin: 16px 0 7px; font-size: 16px; line-height: 1.25; }
 .menu-card .price { color: var(--coral-dark); font-weight: 850; }
 .menu-card .category { color: var(--muted); font-size: 12px; }
+.menu-card.combo-card { border-color: #f2b84b; background: linear-gradient(145deg, #fffaf0 0%, #fff3d5 100%); }
+.menu-card.combo-card .menu-emoji { background: #ffe5a8; transform: rotate(-4deg); }
+.combo-card-hint { color: #9a6415; font-weight: 800; margin-top: 7px; }
 .qty-badge { position: absolute; top: 12px; right: 12px; min-width: 30px; height: 30px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; background: var(--coral); color: white; font-weight: 900; box-shadow: 0 8px 20px rgba(251,92,92,.3); }
 
 .section-head, .panel-head, .cart-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -163,6 +166,9 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .cart-item:last-child { border-bottom: 0; }
 .cart-item-name { font-weight: 820; }
 .cart-item-price { color: var(--muted); font-size: 12px; }
+.cart-child-list { display: grid; gap: 3px; margin-top: 7px; padding-left: 8px; }
+.cart-child-item { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.order-combo-children { color: var(--muted); font-size: 11px; padding-left: 10px; }
 .qty-controls { grid-row: span 2; display: flex; align-items: center; gap: 9px; }
 .qty-controls button { width: 32px; height: 32px; border-radius: 11px; border: 1px solid var(--line); background: white; font-weight: 900; }
 .qty-controls strong { min-width: 20px; text-align: center; }
@@ -204,6 +210,27 @@ main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
 .scrim.show { opacity: 1; pointer-events: auto; }
 
 .success-dialog { width: min(420px, calc(100% - 30px)); border: 0; border-radius: 26px; padding: 28px 20px 20px; text-align: center; box-shadow: 0 32px 90px rgba(28,20,17,.25); }
+.combo-dialog { width: min(520px, calc(100% - 24px)); max-height: min(760px, calc(100vh - 24px)); overflow-y: auto; border: 0; border-radius: 28px; padding: 22px; background: var(--paper); box-shadow: 0 32px 90px rgba(28,20,17,.28); }
+.combo-dialog::backdrop { background: rgba(27,21,18,.58); backdrop-filter: blur(5px); }
+.combo-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.combo-dialog-head h2 { margin: 2px 0 0; }
+.combo-dialog-price { display: inline-block; margin: 12px 0 16px; color: var(--coral-dark); font-size: 24px; }
+.combo-required { padding: 14px; border: 1px dashed #e7b85d; border-radius: 18px; background: #fff8e8; }
+.combo-section-label { display: block; margin-bottom: 7px; color: #8c5a11; font-size: 11px; font-weight: 850; text-transform: uppercase; letter-spacing: .08em; }
+.combo-required-items { display: grid; gap: 4px; }
+#combo-required-items { display: grid; gap: 5px; font-weight: 720; }
+.combo-group { border: 0; margin: 18px 0 0; padding: 0; }
+.combo-group legend { font-size: 15px; font-weight: 850; }
+.combo-group > small { display: block; color: var(--muted); margin: 2px 0 10px; }
+.combo-options { display: grid; gap: 8px; }
+.combo-option { display: flex; align-items: center; gap: 11px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); cursor: pointer; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.combo-option:has(input:checked) { border-color: var(--coral); background: var(--coral-soft); transform: translateX(3px); }
+.combo-option input { width: 18px; height: 18px; accent-color: var(--coral); }
+.combo-option span { display: grid; gap: 2px; }
+.combo-option small { color: var(--muted); }
+.combo-error { color: var(--danger); font-weight: 750; margin: 12px 0 0; }
+.combo-dialog-actions { display: grid; grid-template-columns: .8fr 1.4fr; gap: 8px; margin-top: 20px; }
+.combo-dialog-actions .checkout-button { margin: 0; }
 .success-dialog::backdrop { background: rgba(27,21,18,.52); backdrop-filter: blur(4px); }
 .success-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 15px; background: #e5f8ef; color: var(--green); font-size: 30px; font-weight: 900; }
 .queue-number { font-size: 58px; font-weight: 950; letter-spacing: -.06em; color: var(--coral-dark); margin: 10px 0 4px; }

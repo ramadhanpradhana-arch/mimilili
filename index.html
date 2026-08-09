@@ -8,7 +8,7 @@
   <title>Mimilili POS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -149,6 +149,23 @@
     </nav>
   </div>
 
+  <dialog id="combo-dialog" class="combo-dialog" aria-labelledby="combo-dialog-title">
+    <div class="combo-dialog-head">
+      <div><p class="eyebrow">Rakit paketmu</p><h2 id="combo-dialog-title">Pilih Combo</h2></div>
+      <button id="combo-close-btn" class="icon-button" type="button" aria-label="Tutup pilihan Combo">×</button>
+    </div>
+    <strong id="combo-dialog-price" class="combo-dialog-price">Rp0</strong>
+    <section class="combo-required" aria-label="Isi wajib">
+      <span class="combo-section-label">Sudah termasuk</span>
+      <div id="combo-required-items"></div>
+    </section>
+    <div id="combo-choice-groups"></div>
+    <p id="combo-error" class="combo-error" role="alert" hidden></p>
+    <div class="combo-dialog-actions">
+      <button id="combo-cancel-btn" class="secondary-button" type="button">Kembali</button>
+      <button id="combo-add-btn" class="checkout-button" type="button" disabled>Tambah ke keranjang</button>
+    </div>
+  </dialog>
   <dialog id="success-dialog" class="success-dialog">
     <div class="success-icon">✓</div>
     <p class="eyebrow">Pesanan berhasil</p><h2>Nomor antrean</h2>
@@ -214,7 +231,7 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="pos-core.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="pos-core.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
