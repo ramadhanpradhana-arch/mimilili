@@ -19,6 +19,31 @@ Menambahkan Combo sebagai produk berharga tetap di POS Mimilili. Combo dapat mem
 
 ## Struktur Katalog Google Sheets
 
+### Penambahan pada sheet `Menu`
+
+Sheet `Menu` mempertahankan kolom A-D dan menambahkan kolom E `HPP Operasional`. Nilai ini adalah HPP per satu menu yang dipakai backend transaksi. Kolom tersebut diperlukan karena sheet `HPP` aktif berbentuk blok resep dan tidak memiliki tabel ID Menu yang dapat dicari secara deterministik.
+
+Nilai awal dikunci dari perhitungan HPP aktif:
+
+| ID Menu | Menu | HPP Operasional |
+| --- | --- | ---: |
+| M01 | Chicken Rice Karaage | 9558 |
+| M04 | Chicken Ramen standard | 11735 |
+| M05 | Chicken Ramen spesial | 13669 |
+| M06 | Chicken Bites | 8675 |
+| M07 | Peach tea jelly | 4339 |
+| M08 | Strawberry tea jelly | 4559 |
+| M09 | Tteokpokki | 8053 |
+| M10 | Rapokki | 7787 |
+| M11 | Gyeoza | 11511.34 |
+| M12 | Mini Scoopable OG | 3329 |
+| M13 | Mini Scoopable Marshmallow | 3742 |
+| M14 | Mini Scoopable Oreo | 4245 |
+| M16 | Brookies | 5574 |
+| M18 | Milk Chocolate | 4387 |
+
+Perubahan resep tetap dilakukan di sheet `HPP`; nilai `HPP Operasional` diperbarui ketika hasil resep berubah. V1 tidak membuat parser posisi sel atau sinkronisasi formula kompleks.
+
 ### Sheet `Combo`
 
 | Kolom | Header | Aturan |
@@ -142,7 +167,7 @@ Payload `createOrder` menerima array line cart:
 }
 ```
 
-Backend mengabaikan harga, subtotal, nama, dan HPP dari client. Backend memuat ulang Menu, Combo, Detail Combo, dan HPP; memvalidasi Combo aktif, komponen wajib, keanggotaan option, serta jumlah pilihan; kemudian membangun baris parent dan child yang bersih.
+Backend mengabaikan harga, subtotal, nama, dan HPP dari client. Backend memuat ulang Menu beserta `HPP Operasional`, Combo, dan Detail Combo; memvalidasi Combo aktif, komponen wajib, keanggotaan option, serta jumlah pilihan; kemudian membangun baris parent dan child yang bersih.
 
 ### Membaca transaksi
 
@@ -206,13 +231,16 @@ Order juga mengembalikan `totalHpp`. Data transaksi lama tanpa kolom J-O dinorma
 
 ## HPP
 
-Backend membaca HPP berdasarkan ID Menu dari sheet `HPP`. Sebelum implementasi, pemetaan kolom HPP yang aktif harus diambil dari workbook dan dikunci dalam test fixture. HPP Combo tidak disimpan sebagai angka statis pada sheet `Combo` karena nilainya bergantung pada pilihan aktual.
+Backend membaca HPP berdasarkan ID Menu dari kolom `HPP Operasional` pada sheet `Menu`. HPP Combo tidak disimpan sebagai angka statis pada sheet `Combo` karena nilainya bergantung pada pilihan aktual.
+
+Checkout ditolak bila item standalone atau komponen Combo tidak memiliki HPP operasional berupa angka nol atau lebih. Dengan demikian transaksi baru tidak dapat tersimpan dengan HPP yang tidak diketahui.
 
 Untuk parent Combo berkuantitas lebih dari satu, setiap child memakai `qty komponen × qty parent`. Total HPP Combo yang dikembalikan adalah penjumlahan seluruh child.
 
 ## Migrasi dan Kompatibilitas
 
 - `testSetup` membuat sheet `Combo` dan `Detail Combo` hanya jika belum ada, lalu memastikan header yang tepat.
+- `testSetup` memastikan kolom E sheet `Menu` bernama `HPP Operasional`; header yang bertentangan tidak ditimpa.
 - `testSetup` menambahkan header J-O pada `Detail Pesanan App` hanya pada sel header kosong dan berhenti jika header yang ada bertentangan.
 - Baris transaksi lama A-I tetap dibaca sebagai standalone.
 - GET `menu`, POST `createOrder`, `updateStatus`, `cancelOrder`, dan `settleDebt` tetap memakai action yang sama.
